@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Scandiweb_McpContent
+ *
+ * Dedicated MCP content-editing tools (CMS pages/blocks, categories, Hyvä liveview CMS).
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
+    <module name="Scandiweb_McpContent">
+        <sequence>
+            <!-- Hard prerequisites: the MCP tool pool + the native entities we wrap. -->
+            <module name="Scandiweb_Mcp"/>
+            <module name="Magento_Cms"/>
+            <module name="Magento_Catalog"/>
+            <module name="Magento_Store"/>
+            <!--
+                Hyvä liveview CMS is a SOFT dependency. It is declared so that, when
+                present, this module loads after it; the HyvaCms tool resolves Hyvä
+                classes lazily via the ObjectManager and degrades gracefully when the
+                module is absent, so this sequence entry does not force Hyvä to exist.
+            -->
+            <module name="Hyva_CmsMagento"/>
+            <!-- Snowdog_Menu is also a SOFT dependency (lazy-resolved in SnowdogMenuTool). -->
+            <module name="Snowdog_Menu"/>
+        </sequence>
+    </module>
+</config>

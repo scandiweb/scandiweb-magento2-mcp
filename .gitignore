@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Editor
+.idea/
+.vscode/
+*.swp
+
+# Composer (if used at repo level)
+/vendor/
+composer.lock

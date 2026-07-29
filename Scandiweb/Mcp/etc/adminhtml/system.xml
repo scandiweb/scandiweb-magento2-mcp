@@ -1,0 +1,68 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <tab id="scandiweb" translate="label" sortOrder="900">
+            <label>Scandiweb</label>
+        </tab>
+        <section id="scandiweb_mcp" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="0" showInStore="0">
+            <label>MCP Server</label>
+            <tab>scandiweb</tab>
+            <resource>Scandiweb_Mcp::config</resource>
+            <group id="general" translate="label" type="text" sortOrder="10" showInDefault="1">
+                <label>General</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">
+                    <label>Enable MCP Server</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Enable or disable the /mcp MCP endpoint.</comment>
+                </field>
+                <field id="server_name" translate="label" type="text" sortOrder="20" showInDefault="1">
+                    <label>Server Name</label>
+                    <comment>Reported to MCP clients in the initialize handshake.</comment>
+                </field>
+            </group>
+            <group id="security" translate="label" type="text" sortOrder="20" showInDefault="1">
+                <label>Security</label>
+                <field id="allowed_ips" translate="label comment" type="textarea" sortOrder="10" showInDefault="1">
+                    <label>Allowed IP Addresses</label>
+                    <comment>One per line. Leave empty to allow all IPs (authentication is still required).</comment>
+                </field>
+            </group>
+            <group id="oauth" translate="label" type="text" sortOrder="30" showInDefault="1">
+                <label>OAuth 2.1</label>
+                <field id="enabled" translate="label" type="select" sortOrder="10" showInDefault="1">
+                    <label>Enable OAuth</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="require_consent" translate="label" type="select" sortOrder="20" showInDefault="1">
+                    <label>Require User Consent</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="authorization_code_lifetime" translate="label comment" type="text" sortOrder="30" showInDefault="1">
+                    <label>Authorization Code Lifetime (seconds)</label>
+                    <validate>validate-digits</validate>
+                    <comment>How long a one-time authorization code is valid between consent and token exchange. Default 600 (10 min). The issued access token's lifetime is Magento's admin token lifetime (Services &gt; OAuth).</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+            </group>
+            <group id="logging" translate="label" type="text" sortOrder="40" showInDefault="1">
+                <label>Logging</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">
+                    <label>Enable Request Logging</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Log MCP tool calls and authentication outcomes to var/log/scandiweb_mcp.log.</comment>
+                </field>
+                <field id="log_level" translate="label comment" type="select" sortOrder="20" showInDefault="1">
+                    <label>Log Level</label>
+                    <source_model>Scandiweb\Mcp\Model\Config\Source\LogLevel</source_model>
+                    <comment>Basic: one line per call/auth. Debug: also logs tool arguments (may include content).</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>

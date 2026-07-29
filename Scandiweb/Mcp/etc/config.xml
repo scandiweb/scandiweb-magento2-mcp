@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <scandiweb_mcp>
+            <general>
+                <enabled>1</enabled>
+                <server_name>Magento MCP Server</server_name>
+            </general>
+            <security>
+                <allowed_ips></allowed_ips>
+            </security>
+            <oauth>
+                <enabled>1</enabled>
+                <require_consent>1</require_consent>
+                <authorization_code_lifetime>600</authorization_code_lifetime>
+            </oauth>
+            <logging>
+                <enabled>0</enabled>
+                <log_level>basic</log_level>
+            </logging>
+        </scandiweb_mcp>
+    </default>
+</config>

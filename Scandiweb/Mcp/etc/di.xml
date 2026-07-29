@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+
+    <!-- Registry of MCP tools. Other modules DI-merge their tools into this array. -->
+    <type name="Scandiweb\Mcp\Model\ToolPool">
+        <arguments>
+            <argument name="tools" xsi:type="array">
+                <item name="whoami" xsi:type="object">Scandiweb\Mcp\Tool\WhoAmITool</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Inject each tool's ACL resource into the admin-role permission tree. -->
+    <type name="Magento\Framework\Acl\AclResource\Provider">
+        <plugin name="scandiweb_mcp_add_tools_to_acl"
+                type="Scandiweb\Mcp\Plugin\AddToolsToAclPlugin"
+                sortOrder="1000"/>
+    </type>
+
+    <!-- Dedicated logger writing to var/log/scandiweb_mcp.log. -->
+    <virtualType name="Scandiweb\Mcp\Logger\Logger" type="Magento\Framework\Logger\Monolog">
+        <arguments>
+            <argument name="name" xsi:type="string">scandiweb_mcp</argument>
+            <argument name="handlers" xsi:type="array">
+                <item name="system" xsi:type="object">Scandiweb\Mcp\Logger\Handler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="Scandiweb\Mcp\Service\RequestLogger">
+        <arguments>
+            <argument name="logger" xsi:type="object">Scandiweb\Mcp\Logger\Logger</argument>
+        </arguments>
+    </type>
+</config>

@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Acl/etc/acl.xsd">
+    <acl>
+        <resources>
+            <resource id="Magento_Backend::admin">
+                <!-- Parent for auto-injected per-tool ACL resources (Scandiweb_Mcp::tools_<name>). -->
+                <resource id="Scandiweb_Mcp::mcp" title="MCP Server" sortOrder="90">
+                    <resource id="Scandiweb_Mcp::tools" title="MCP Tools" sortOrder="10"/>
+                </resource>
+                <resource id="Magento_Backend::stores">
+                    <resource id="Magento_Backend::stores_settings">
+                        <resource id="Magento_Config::config">
+                            <resource id="Scandiweb_Mcp::config" title="MCP Server" sortOrder="90"/>
+                        </resource>
+                    </resource>
+                </resource>
+            </resource>
+        </resources>
+    </acl>
+</config>
