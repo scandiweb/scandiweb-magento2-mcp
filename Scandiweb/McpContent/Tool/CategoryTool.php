@@ -308,7 +308,7 @@ class CategoryTool extends AbstractContentTool
 
         $category = $this->categoryRepository->get((int)$arguments['category_id']);
 
-        if (empty($arguments['confirm'])) {
+        if (($arguments['confirm'] ?? null) !== true) {
             $childCount = (int)$this->categoryManagement->getCount();
 
             return $this->error(

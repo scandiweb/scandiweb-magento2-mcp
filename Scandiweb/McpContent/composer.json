@@ -1,6 +1,6 @@
 {
     "name": "scandiweb/module-mcp-content",
-    "description": "MCP tools for editing CMS pages, CMS blocks, catalog categories (incl. media upload), Hyvä liveview CMS content and Snowdog menus. Registers into the Scandiweb_Mcp server.",
+    "description": "MCP tools for editing CMS pages, CMS blocks, catalog categories and products (incl. media upload), Hyvä liveview CMS content and Snowdog menus. Registers into the Scandiweb_Mcp server.",
     "type": "magento2-module",
     "license": "proprietary",
     "require": {
@@ -9,6 +9,7 @@
         "scandiweb/module-mcp": "*",
         "magento/module-cms": "*",
         "magento/module-catalog": "*",
+        "magento/module-catalog-inventory": "*",
         "magento/module-store": "*"
     },
     "suggest": {

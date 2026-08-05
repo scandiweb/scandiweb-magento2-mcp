@@ -9,7 +9,7 @@ This repository bundles two modules:
 | Module | Composer package | Purpose |
 |---|---|---|
 | **Scandiweb_Mcp** | `scandiweb/module-mcp` | The MCP server — `/mcp` JSON-RPC endpoint, Streamable HTTP transport, Bearer + OAuth 2.1 authentication, and a tool framework. **Magento-core dependencies only.** |
-| **Scandiweb_McpContent** | `scandiweb/module-mcp-content` | Content-editing tools (CMS pages/blocks, categories + image upload, Hyvä liveview CMS, Snowdog menus) that register into the server. |
+| **Scandiweb_McpContent** | `scandiweb/module-mcp-content` | Content-editing tools (CMS pages/blocks, categories and products + image upload, Hyvä liveview CMS, Snowdog menus) that register into the server. |
 
 `Scandiweb_Mcp` runs on its own; `Scandiweb_McpContent` is optional and adds the content tools.
 Full, module-specific documentation lives in each module:

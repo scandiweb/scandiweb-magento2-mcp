@@ -16,6 +16,7 @@
                 <item name="scandiweb_content_cms_page" xsi:type="object">Scandiweb\McpContent\Tool\CmsPageTool</item>
                 <item name="scandiweb_content_cms_block" xsi:type="object">Scandiweb\McpContent\Tool\CmsBlockTool</item>
                 <item name="scandiweb_content_category" xsi:type="object">Scandiweb\McpContent\Tool\CategoryTool</item>
+                <item name="scandiweb_content_product" xsi:type="object">Scandiweb\McpContent\Tool\ProductTool</item>
                 <item name="scandiweb_content_hyva_cms" xsi:type="object">Scandiweb\McpContent\Tool\HyvaCmsTool</item>
                 <item name="scandiweb_content_snowdog_menu" xsi:type="object">Scandiweb\McpContent\Tool\SnowdogMenuTool</item>
             </argument>
