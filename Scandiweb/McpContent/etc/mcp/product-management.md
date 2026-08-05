@@ -18,18 +18,43 @@ Tool: `scandiweb_mcpcontent_product`.
 ## Editing
 
 - `update` — identify by `sku`/`product_id`, pass changed fields in `data`.
-  Only **whitelisted default Magento attributes** are applied: name, description,
-  short_description, status, visibility, price, special_price /
-  special_from_date / special_to_date, cost, msrp, msrp_display_actual_price_type,
-  weight, tax_class_id, url_key, meta_title, meta_keyword, meta_description,
-  news_from_date, news_to_date, country_of_manufacture, gift_message_available,
-  options_container, page_layout. Anything else (project/custom attributes) is
+  Only **whitelisted default Magento attributes** are applied (the set shipped
+  by core Magento modules, verified against `CategorySetup::getDefaultEntities()`):
+  - main: name, description, short_description, status, visibility, price,
+    special_price / special_from_date / special_to_date, cost, msrp,
+    msrp_display_actual_price_type, weight, tax_class_id, url_key, meta_title,
+    meta_keyword, meta_description, news_from_date, news_to_date,
+    country_of_manufacture, gift_message_available, options_container;
+  - core select attributes: **color**, **manufacturer** (values are option IDs —
+    see `attribute_options` below);
+  - media alt-text labels: image_label, small_image_label, thumbnail_label;
+  - design: page_layout, custom_design, custom_design_from, custom_design_to,
+    custom_layout, custom_layout_update_file;
+  - bundle: price_type, sku_type, weight_type, price_view, shipment_type;
+  - downloadable: links_purchased_separately, links_title, samples_title.
+
+  Anything else (project/custom attributes — e.g. Luma sample-data attributes
+  like size, activity, gender, which are NOT part of a bare Magento install) is
   **ignored** and echoed back in `ignored_attributes` — see "Extending the
-  attribute whitelist" below.
+  attribute whitelist" below. Deliberately excluded: media path attributes and
+  the gallery (use `upload_image`/`remove_image`), tier_price (not supported
+  yet), quantity_and_stock_status (use `stock`), custom_layout_update (raw
+  layout XML, blocked in the admin for security), and system-managed fields
+  (url_path, minimal_price, has_options, ...).
 - Booleans map intuitively for the enum fields: `status: false` → Disabled (2),
   `status: true` → Enabled (1); `visibility: true` → Catalog+Search (4),
   `visibility: false` → Not Visible Individually (1). Integer enum values are
   accepted as-is.
+- Attribute-set nuance: EAV silently drops values for attributes that are not
+  part of the product's attribute set (e.g. `color` may live only in a
+  non-default set). The save response flags such fields in
+  `attributes_not_persisted`; on `create`, pass the right `attribute_set_id`.
+- `attribute_options` — pass `attribute_code` (e.g. `color`, `manufacturer`,
+  `tax_class_id`, or any project attribute) to get the attribute's input type
+  and its `{value, label}` option list, plus whether it is currently editable
+  through this tool. **Select/multiselect attributes are written with option
+  value IDs**, so call this first to map a label ("Red") to its ID; multiselect
+  accepts an array or a comma-separated string of IDs.
 - Stock: pass `stock: {"qty": 25, "is_in_stock": true}` on create/update
   (applied via the stock registry → legacy stock + default MSI source).
 - Assignments: `website_ids` (entity-level) and `category_ids` (replaces the

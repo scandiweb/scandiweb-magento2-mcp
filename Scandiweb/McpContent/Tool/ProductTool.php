@@ -16,6 +16,7 @@ use Magento\Catalog\Api\Data\ProductAttributeMediaGalleryEntryInterfaceFactory;
 use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Catalog\Api\Data\ProductInterfaceFactory;
 use Magento\Catalog\Api\ProductAttributeMediaGalleryManagementInterface;
+use Magento\Catalog\Api\ProductAttributeRepositoryInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\Product\Visibility;
@@ -58,18 +59,39 @@ class ProductTool extends AbstractContentTool
     private const MEDIA_ROLE_TYPES = ['image', 'small_image', 'thumbnail', 'swatch_image'];
 
     /**
-     * Default Magento (CE) product attributes writable through this tool.
+     * Default Magento (CE) product attributes writable through this tool — the
+     * set shipped by the core modules (Catalog, Bundle, Downloadable,
+     * GiftMessage, Msrp), verified against CategorySetup::getDefaultEntities().
      * Project-specific attributes are NOT listed here on purpose — extend the
      * set via di.xml (`additionalAttributes` argument) per project.
+     *
+     * Deliberately excluded: sku/type_id/attribute_set_id (identity), media
+     * path attributes + gallery (managed via upload_image/remove_image),
+     * tier_price (structured; not supported yet), quantity_and_stock_status
+     * (use the "stock" parameter), custom_layout_update (raw layout XML,
+     * blocked in the admin for security since 2.3.4), and system-managed
+     * fields (url_path, minimal_price, has_options, required_options, ...).
      */
     private const EDITABLE_ATTRIBUTES = [
+        // main
         'name', 'description', 'short_description', 'status', 'visibility',
         'price', 'special_price', 'special_from_date', 'special_to_date',
         'cost', 'msrp', 'msrp_display_actual_price_type',
         'weight', 'tax_class_id', 'url_key',
         'meta_title', 'meta_keyword', 'meta_description',
         'news_from_date', 'news_to_date', 'country_of_manufacture',
-        'gift_message_available', 'options_container', 'page_layout',
+        'gift_message_available', 'options_container',
+        // core select attributes (values are option IDs — see attribute_options)
+        'color', 'manufacturer',
+        // media alt-text labels (the image files themselves go via upload_image)
+        'image_label', 'small_image_label', 'thumbnail_label',
+        // design tab
+        'page_layout', 'custom_design', 'custom_design_from', 'custom_design_to',
+        'custom_layout', 'custom_layout_update_file',
+        // bundle
+        'price_type', 'sku_type', 'weight_type', 'price_view', 'shipment_type',
+        // downloadable
+        'links_purchased_separately', 'links_title', 'samples_title',
     ];
 
     /** Structural / identity fields that must never be set from `data`. */
@@ -97,6 +119,7 @@ class ProductTool extends AbstractContentTool
         private SortOrderBuilder $sortOrderBuilder,
         private StockRegistryInterface $stockRegistry,
         private ProductAttributeMediaGalleryManagementInterface $mediaGalleryManagement,
+        private ProductAttributeRepositoryInterface $productAttributeRepository,
         private ProductAttributeMediaGalleryEntryInterfaceFactory $mediaGalleryEntryFactory,
         private ImageContentInterfaceFactory $imageContentFactory,
         private StoreManagerInterface $storeManager,
@@ -123,14 +146,17 @@ class ProductTool extends AbstractContentTool
     public function getDescription(): string
     {
         return 'Read and edit catalog products. '
-            . 'Actions: list | get | create | update | delete | upload_image | remove_image. '
+            . 'Actions: list | get | create | update | delete | upload_image | remove_image | attribute_options. '
             . 'Identify a product by "sku" (preferred) or "product_id". '
             . 'list supports filters (sku, name, status, type_id, visibility, category_id) with pagination and sorting. '
             . 'get returns default attributes, stock, websites, categories and the media gallery. '
             . 'Pass editable fields inside "data" — only whitelisted default Magento attributes are applied '
             . '(name, description, short_description, status, visibility, price, special_price/–from/–to, cost, msrp, '
-            . 'weight, tax_class_id, url_key, meta_*, news_*, country_of_manufacture, ...); '
+            . 'weight, tax_class_id, url_key, meta_*, news_*, country_of_manufacture, color, manufacturer, '
+            . 'image/small_image/thumbnail labels, design fields, bundle/downloadable type fields, ...); '
             . 'unknown/project-specific attributes are reported back as ignored. '
+            . 'Select attributes (color, manufacturer, ...) take option value IDs — use attribute_options '
+            . '(attribute_code) to list the value/label pairs first. '
             . 'Stock is updated via the "stock" object (qty, is_in_stock). '
             . 'Use "store_id" (single int) to write per-store-view attribute overrides; default 0 = All Store Views. '
             . 'create makes a simple/virtual product (requires sku, data.name, data.price). '
@@ -145,7 +171,7 @@ class ProductTool extends AbstractContentTool
             'properties' => [
                 'action' => [
                     'type'        => 'string',
-                    'enum'        => ['list', 'get', 'create', 'update', 'delete', 'upload_image', 'remove_image'],
+                    'enum'        => ['list', 'get', 'create', 'update', 'delete', 'upload_image', 'remove_image', 'attribute_options'],
                     'description' => 'Operation to perform.',
                     'default'     => 'list',
                 ],
@@ -256,6 +282,12 @@ class ProductTool extends AbstractContentTool
                     'type'        => 'integer',
                     'description' => 'For remove_image: media gallery entry ID (see the "media_gallery" of get).',
                 ],
+                'attribute_code' => [
+                    'type'        => 'string',
+                    'description' => 'For attribute_options: the attribute to describe (e.g. color, manufacturer, '
+                        . 'tax_class_id). Returns its input type and the value/label option list — select/multiselect '
+                        . 'attributes are written with option value IDs, so call this first to map labels to values.',
+                ],
                 'confirm' => [
                     'type'        => 'boolean',
                     'description' => 'Required (true) to delete a product.',
@@ -278,6 +310,7 @@ class ProductTool extends AbstractContentTool
                 'delete'       => $this->deleteProduct($arguments),
                 'upload_image' => $this->uploadImage($arguments),
                 'remove_image' => $this->removeImage($arguments),
+                'attribute_options' => $this->getAttributeOptions($arguments),
                 default        => $this->error(sprintf('Unknown action "%s".', $action)),
             };
         } catch (NoSuchEntityException $e) {
@@ -463,14 +496,36 @@ class ProductTool extends AbstractContentTool
             $this->updateStock($saved->getSku(), $arguments['stock']);
         }
 
+        $reloaded = $this->productRepository->getById((int)$saved->getId(), false, $targetStore, true);
+
         $result = array_merge(
             [
                 'message'        => $isCreate ? 'Product created.' : 'Product updated.',
                 'scope_store_id' => $targetStore,
                 'scope'          => $targetStore === 0 ? 'All Store Views (global)' : 'store view ' . $targetStore,
             ],
-            $this->productToArray($this->productRepository->getById((int)$saved->getId(), false, $targetStore, true), $targetStore)
+            $this->productToArray($reloaded, $targetStore)
         );
+
+        // EAV silently drops values for attributes outside the product's
+        // attribute set — surface that instead of letting it pass unnoticed.
+        $notPersisted = [];
+        foreach ($data as $field => $value) {
+            $field = (string)$field;
+            if ($value !== null
+                && in_array($field, $this->editableAttributes, true)
+                && !in_array($field, self::PROTECTED_FIELDS, true)
+                && $reloaded->getData($field) === null
+            ) {
+                $notPersisted[] = $field;
+            }
+        }
+        if ($notPersisted !== []) {
+            $result['attributes_not_persisted'] = $notPersisted;
+            $result['attributes_not_persisted_note'] = 'These values were accepted but came back empty after save — '
+                . 'most likely the attribute is not part of this product\'s attribute set (attribute_set_id '
+                . (int)$reloaded->getAttributeSetId() . ').';
+        }
 
         if ($ignored !== []) {
             $result['ignored_attributes'] = $ignored;
@@ -623,6 +678,40 @@ class ProductTool extends AbstractContentTool
         $this->runSecure(fn() => $this->mediaGalleryManagement->remove($sku, $entryId));
 
         return $this->success(['message' => 'Image removed.', 'sku' => $sku, 'entry_id' => $entryId]);
+    }
+
+    private function getAttributeOptions(array $arguments): array
+    {
+        if ($deny = $this->requireAnyResource('Magento_Catalog::products', 'Magento_Catalog::attributes_attributes')) {
+            return $deny;
+        }
+
+        if (empty($arguments['attribute_code'])) {
+            return $this->error('"attribute_code" is required (e.g. color, manufacturer, tax_class_id).');
+        }
+
+        $code      = (string)$arguments['attribute_code'];
+        $attribute = $this->productAttributeRepository->get($code);
+
+        $options = [];
+        foreach ((array)($attribute->getOptions() ?? []) as $option) {
+            $value = $option->getValue();
+            if ($value === '' || $value === null) {
+                continue; // skip the empty "-- Please Select --" placeholder
+            }
+            $options[] = ['value' => $value, 'label' => (string)$option->getLabel()];
+        }
+
+        return $this->success([
+            'attribute_code'   => $code,
+            'label'            => $attribute->getDefaultFrontendLabel(),
+            'frontend_input'   => $attribute->getFrontendInput(),
+            'is_user_defined'  => (bool)$attribute->getIsUserDefined(),
+            'editable_via_mcp' => in_array($code, $this->editableAttributes, true),
+            'options'          => $options,
+            'note'             => 'select/multiselect attributes are written with option value IDs '
+                . '(multiselect: array or comma-separated string of IDs).',
+        ]);
     }
 
     // --- helpers -----------------------------------------------------------
