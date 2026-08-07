@@ -33,26 +33,17 @@ The tools register themselves into the `Scandiweb_Mcp` tool pool and appear unde
 
 ## Tools
 
-| Tool | Actions | Notes |
-|---|---|---|
-| `scandiweb_mcpcontent_cmspage` | list, get, create, update, delete | Native CMS pages; per-store-view scoping. |
-| `scandiweb_mcpcontent_cmsblock` | list, get, create, update, delete | Native CMS blocks; per-store-view scoping. |
-| `scandiweb_mcpcontent_category` | tree, get, create, update, delete, move, upload_image, assign_products | Category tree/menu; base64 image upload; global or per-store scope. |
-| `scandiweb_mcpcontent_product` | list, get, create, update, delete, upload_image, remove_image | Products: default-Magento attribute whitelist (per-project attributes via di.xml), stock, websites/categories, media gallery. |
-| `scandiweb_mcpcontent_hyvacms` | list, get, replace_text, set_content, set_liveview_enabled | Hyvä liveview content (the layer that renders on a Hyvä storefront). Requires Hyvä CMS. |
-| `scandiweb_mcpcontent_snowdogmenu` | list_menus, get_menu, create/update/delete_menu, create/update/delete/move_node | Snowdog navigation menus & nodes. Requires Snowdog_Menu. |
+This module registers six tools: `scandiweb_mcpcontent_cmspage`, `scandiweb_mcpcontent_cmsblock`,
+`scandiweb_mcpcontent_category`, `scandiweb_mcpcontent_product`, `scandiweb_mcpcontent_hyvacms`
+and `scandiweb_mcpcontent_snowdogmenu`.
+
+The **full feature overview — every tool, its actions, capability highlights, and the
+store-scope model — lives in the [repository root README](../../README.md#features).**
 
 Each tool's `tools/list` entry carries a full description and JSON input schema, so clients learn
 how to call it. Every write is gated by the corresponding native Magento ACL
 (e.g. `Magento_Cms::save`, `Magento_Catalog::categories`), and destructive/cascading deletes
 require an explicit confirmation.
-
-## Scope model (important)
-
-- **CMS pages/blocks:** `store_id` is an array of store **assignments** (`[0]` = All Store Views).
-- **Categories & products:** attributes are per-store-view; writes default to **All Store Views (0)**
-  and accept a `store_id` for a per-view override.
-- **Hyvä liveview content:** global (no per-store variant).
 
 ## Guidance docs
 

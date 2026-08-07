@@ -201,9 +201,10 @@ This module ships one built-in tool plus the framework to add more:
 | `scandiweb_mcp_whoami` | Return the authenticated admin id/role — a connection smoke test. |
 
 Additional tools come from **separate modules** that register into the ToolPool (see
-[Adding your own tool](#adding-your-own-tool)) — for example, a content module can add CMS
-page/block, category and menu tools. Every tool's `tools/list` entry carries a full description
-and JSON input schema, so connected AI clients discover exactly how to call it.
+[Adding your own tool](#adding-your-own-tool)) — e.g. `Scandiweb_McpContent` adds CMS page/block,
+category, product, Hyvä liveview and Snowdog menu tools; the full feature overview is in the
+[repository root README](../../README.md#features). Every tool's `tools/list` entry carries a full
+description and JSON input schema, so connected AI clients discover exactly how to call it.
 
 ---
 
