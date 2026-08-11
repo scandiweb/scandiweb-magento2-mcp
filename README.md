@@ -23,6 +23,23 @@ Module-specific documentation:
 
 ## Features
 
+### Example
+
+A single prompt in Claude, using the CMS and category tools, end to end:
+
+> "Create a Black Friday 2026 landing page using Magento CMS MCP. Make it genuinely great -
+> research current landing page best practices first, no emojis. Add it to the main nav right
+> after 'Sale', using whatever fallback works if Snowdog Menu isn't available."
+
+Claude researches current landing page conventions, then creates a CMS block, a CMS page, and
+a nav entry via `scandiweb_mcpcontent_cmsblock`, `scandiweb_mcpcontent_cmspage`, and
+`scandiweb_mcpcontent_category` — no manual admin work required.
+
+<p align="center">
+  <img src="assets/screenshots/black-friday-chat.png" width="45%" alt="Claude building the landing page via Magento CMS MCP" />
+  <img src="assets/screenshots/black-friday-page.png" width="45%" alt="Resulting Black Friday landing page live on the storefront" />
+</p>
+
 ### The MCP server (Scandiweb_Mcp)
 
 - **Standard MCP endpoint** — a single JSON-RPC 2.0 endpoint at `POST /mcp` speaking the MCP
