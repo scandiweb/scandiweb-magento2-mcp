@@ -19,6 +19,8 @@ use Magento\Catalog\Api\Data\CategoryInterface;
 use Magento\Catalog\Api\Data\CategoryInterfaceFactory;
 use Magento\Catalog\Api\Data\CategoryProductLinkInterfaceFactory;
 use Magento\Catalog\Api\Data\CategoryTreeInterface;
+use Magento\Catalog\Model\Category;
+use Magento\Eav\Model\Config as EavConfig;
 use Magento\Framework\Acl\Builder as AclBuilder;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Exception\NoSuchEntityException;
@@ -77,7 +79,8 @@ class CategoryTool extends AbstractContentTool
         private CategoryLinkRepositoryInterface $categoryLinkRepository,
         private CategoryProductLinkInterfaceFactory $productLinkFactory,
         private Filesystem $filesystem,
-        private StoreManagerInterface $storeManager
+        private StoreManagerInterface $storeManager,
+        private EavConfig $eavConfig
     ) {
         parent::__construct(
             $aclBuilder,
@@ -156,11 +159,13 @@ class CategoryTool extends AbstractContentTool
                 ],
                 'filename' => [
                     'type'        => 'string',
-                    'description' => 'For upload_image: desired file name (optional; sanitized, extension enforced from the image type).',
+                    'description' => 'For upload_image: desired file name (optional; sanitized, a unique suffix is always '
+                        . 'appended so existing files are never overwritten, extension enforced from the image type).',
                 ],
                 'attribute_code' => [
                     'type'        => 'string',
-                    'description' => 'For upload_image: the image attribute to set (default "image").',
+                    'description' => 'For upload_image: the category image attribute to set (default "image"). '
+                        . 'Must be an attribute whose input type is image.',
                 ],
                 'skus' => [
                     'type'        => 'array',
@@ -193,7 +198,7 @@ class CategoryTool extends AbstractContentTool
                 default           => $this->error(sprintf('Unknown action "%s".', $action)),
             };
         } catch (Throwable $e) {
-            return $this->error('Category operation failed: ' . $e->getMessage());
+            return $this->exceptionError('Category operation failed', $e);
         }
     }
 
@@ -380,6 +385,12 @@ class CategoryTool extends AbstractContentTool
 
         $categoryId  = (int)$arguments['category_id'];
         $attribute   = !empty($arguments['attribute_code']) ? (string)$arguments['attribute_code'] : 'image';
+        if (!$this->isImageAttribute($attribute)) {
+            return $this->error(sprintf(
+                '"%s" is not a category image attribute. upload_image can only set attributes whose input type is image.',
+                $attribute
+            ));
+        }
         $targetStore = isset($arguments['store_id']) ? (int)$arguments['store_id'] : 0;
         $filename    = $this->buildFilename($arguments['filename'] ?? null, $extension, $categoryId);
 
@@ -443,7 +454,7 @@ class CategoryTool extends AbstractContentTool
                 $this->runSecure(fn() => $this->categoryLinkRepository->save($link));
                 $assigned[] = (string)$sku;
             } catch (Throwable $e) {
-                $failed[$sku] = $e->getMessage();
+                $failed[(string)$sku] = $this->safeExceptionMessage($e) ?? 'Could not be assigned.';
             }
         }
 
@@ -491,20 +502,44 @@ class CategoryTool extends AbstractContentTool
         return ($decoded === false || $decoded === '') ? null : $decoded;
     }
 
+    /**
+     * Whether $code is a category attribute rendered as an image upload. Limits
+     * upload_image to attributes meant to hold a media path, so it cannot be used
+     * to overwrite an arbitrary attribute (name, url_key, is_active, …).
+     */
+    private function isImageAttribute(string $code): bool
+    {
+        if (!preg_match('/\A[a-z][a-z0-9_]*\z/', $code)) {
+            return false;
+        }
+        try {
+            $attribute = $this->eavConfig->getAttribute(Category::ENTITY, $code);
+        } catch (Throwable $e) {
+            return false;
+        }
+
+        return $attribute !== null && $attribute->getId() && $attribute->getFrontendInput() === 'image';
+    }
+
+    /**
+     * File name for an upload. A random suffix is always appended — also to a
+     * caller-supplied name — so an upload can never replace a file that is already
+     * in catalog/category.
+     */
     private function buildFilename(?string $requested, string $extension, int $categoryId): string
     {
-        $base = 'category_' . $categoryId . '_' . uniqid();
+        $base = 'category_' . $categoryId;
 
         if ($requested) {
             $requested = pathinfo($requested, PATHINFO_FILENAME);
             $requested = preg_replace('/[^a-zA-Z0-9_\-]/', '_', (string)$requested);
-            $requested = trim((string)$requested, '_');
+            $requested = substr(trim((string)$requested, '_'), 0, 80);
             if ($requested !== '') {
                 $base = $requested;
             }
         }
 
-        return $base . '.' . $extension;
+        return $base . '_' . bin2hex(random_bytes(6)) . '.' . $extension;
     }
 
     private function resolveImageUrl(?string $value): ?string

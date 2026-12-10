@@ -9,18 +9,23 @@
         <column xsi:type="varchar" name="client_name" length="255" nullable="true"/>
         <column xsi:type="text" name="redirect_uris" nullable="false" comment="JSON array"/>
         <column xsi:type="timestamp" name="created_at" on_update="false" default="CURRENT_TIMESTAMP" nullable="false"/>
+        <column xsi:type="timestamp" name="authorized_at" on_update="false" nullable="true"
+                comment="Last time an admin approved this client; NULL = never authorized"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="entity_id"/>
         </constraint>
         <constraint xsi:type="unique" referenceId="SCANDIWEB_MCP_OAUTH_CLIENT_CLIENT_ID">
             <column name="client_id"/>
         </constraint>
+        <index referenceId="SCANDIWEB_MCP_OAUTH_CLIENT_AUTHORIZED_AT" indexType="btree">
+            <column name="authorized_at"/>
+        </index>
     </table>
 
     <!-- Short-lived, single-use authorization codes with PKCE. -->
     <table name="scandiweb_mcp_oauth_code" resource="default" engine="innodb" comment="MCP OAuth Authorization Codes">
         <column xsi:type="int" name="entity_id" padding="10" unsigned="true" nullable="false" identity="true"/>
-        <column xsi:type="varchar" name="code" length="128" nullable="false"/>
+        <column xsi:type="varchar" name="code" length="128" nullable="false" comment="SHA-256 hash of the code, never the code itself"/>
         <column xsi:type="varchar" name="client_id" length="64" nullable="false"/>
         <column xsi:type="int" name="admin_id" padding="10" unsigned="true" nullable="false"/>
         <column xsi:type="text" name="redirect_uri" nullable="false"/>
@@ -36,5 +41,40 @@
         <constraint xsi:type="unique" referenceId="SCANDIWEB_MCP_OAUTH_CODE_CODE">
             <column name="code"/>
         </constraint>
+        <index referenceId="SCANDIWEB_MCP_OAUTH_CODE_EXPIRES_AT" indexType="btree">
+            <column name="expires_at"/>
+        </index>
+    </table>
+
+    <!--
+        Access tokens issued by the OAuth flow. Opaque, MCP-only: validated solely by
+        the /mcp controller and unknown to Magento's Web API. Only a hash is stored.
+    -->
+    <table name="scandiweb_mcp_oauth_token" resource="default" engine="innodb" comment="MCP OAuth Access Tokens">
+        <column xsi:type="int" name="entity_id" padding="10" unsigned="true" nullable="false" identity="true"/>
+        <column xsi:type="varchar" name="token_hash" length="64" nullable="false" comment="SHA-256 hash of the token"/>
+        <column xsi:type="varchar" name="client_id" length="64" nullable="false"/>
+        <column xsi:type="int" name="admin_id" padding="10" unsigned="true" nullable="false"/>
+        <column xsi:type="text" name="scope" nullable="true"/>
+        <column xsi:type="int" name="expires_at" padding="10" unsigned="true" nullable="false" comment="unix ts"/>
+        <column xsi:type="smallint" name="revoked" padding="5" unsigned="true" nullable="false" default="0"/>
+        <column xsi:type="int" name="last_used_at" padding="10" unsigned="true" nullable="true" comment="unix ts"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" default="CURRENT_TIMESTAMP" nullable="false"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="SCANDIWEB_MCP_OAUTH_TOKEN_TOKEN_HASH">
+            <column name="token_hash"/>
+        </constraint>
+        <!-- Deleting an admin user removes that user's tokens. -->
+        <constraint xsi:type="foreign" referenceId="SCANDIWEB_MCP_OAUTH_TOKEN_ADMIN_ID_ADMIN_USER_USER_ID"
+                    table="scandiweb_mcp_oauth_token" column="admin_id"
+                    referenceTable="admin_user" referenceColumn="user_id" onDelete="CASCADE"/>
+        <index referenceId="SCANDIWEB_MCP_OAUTH_TOKEN_CLIENT_ID" indexType="btree">
+            <column name="client_id"/>
+        </index>
+        <index referenceId="SCANDIWEB_MCP_OAUTH_TOKEN_EXPIRES_AT" indexType="btree">
+            <column name="expires_at"/>
+        </index>
     </table>
 </schema>

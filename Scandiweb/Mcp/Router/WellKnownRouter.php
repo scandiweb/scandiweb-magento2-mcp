@@ -21,6 +21,11 @@ use Scandiweb\Mcp\Controller\Oauth\ProtectedResourceMetadata;
 /**
  * Routes the root OAuth discovery documents, which live at /.well-known/* (a path
  * the standard front-name router can't reach because of the leading dot).
+ *
+ * The two paths are always routed, also while OAuth is switched off: the
+ * controllers then answer 404 themselves. Falling through to Magento's own 404
+ * would let the page cache keep that 404 and go on serving it after OAuth is
+ * switched on, because saving configuration does not flush the page cache.
  */
 class WellKnownRouter implements RouterInterface
 {

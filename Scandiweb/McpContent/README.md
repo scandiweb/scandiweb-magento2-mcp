@@ -5,7 +5,7 @@ server so a connected AI assistant can **view and edit** a store's content: CMS 
 blocks, catalog categories and products (including image upload), Hyvä liveview CMS content,
 and Snowdog navigation menus.
 
-This module contains **only tools**. Transport, authentication (Bearer / OAuth 2.1) and
+This module contains **only tools**. Transport, authentication (OAuth 2.1) and
 access control are provided by `Scandiweb_Mcp` — see that module's README for how to connect
 Claude, ChatGPT and other clients.
 
@@ -44,6 +44,22 @@ Each tool's `tools/list` entry carries a full description and JSON input schema,
 how to call it. Every write is gated by the corresponding native Magento ACL
 (e.g. `Magento_Cms::save`, `Magento_Catalog::categories`), and destructive/cascading deletes
 require an explicit confirmation.
+
+## Security notes
+
+- **The CMS and Hyvä tools publish raw HTML and JavaScript.** Whatever the connected AI writes
+  into a page, block or Hyvä component is served to storefront visitors. That is the point of the
+  tools, and also why a **prompt injection** matters: instructions hidden in content the AI reads
+  can try to make it publish markup an attacker chose. Give these tools only to a dedicated admin
+  user whose role holds nothing else, and review changes — every call is in the server's audit
+  log (`var/log/scandiweb_mcp.log`).
+- **Category `upload_image`** only sets attributes whose input type is *image*, and always stores
+  the file under a unique name, so it cannot overwrite another attribute or an existing file.
+- **Error messages** returned to the client are limited to Magento's own user-facing messages.
+  Anything else is logged on the server and replaced by a reference.
+- Tool calls run with the admin area code emulated but through the storefront entry point; see
+  ["How tool calls execute"](../Mcp/README.md#how-tool-calls-execute) if your project has save
+  logic declared only for the admin area.
 
 ## Guidance docs
 

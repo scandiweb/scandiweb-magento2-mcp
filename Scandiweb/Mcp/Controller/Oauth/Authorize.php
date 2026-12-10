@@ -14,26 +14,52 @@ namespace Scandiweb\Mcp\Controller\Oauth;
 use Magento\Backend\Helper\Data as BackendHelper;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\RequestInterface;
+use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\Controller\Result\RedirectFactory;
 use Magento\Framework\Controller\ResultInterface;
+use Scandiweb\Mcp\Service\AuthorizationRequestValidator;
+use Scandiweb\Mcp\Service\EndpointGuard;
 
 /**
  * GET /mcp/oauth/authorize — public authorization entry point. Forwards to the
  * admin-area consent controller, so authentication is Magento's admin login and
- * the authorizing identity is a real admin user.
+ * the authorizing identity is a real admin user. Nothing is decided here: the
+ * request is validated again on the consent screen, behind the admin login.
+ *
+ * The redirect necessarily contains the admin URL, so a request is only forwarded
+ * once it names a registered client and its registered redirect URI. That keeps
+ * the admin path away from blind scanners; it is not a secret from anyone who
+ * registers a client first, which the README says.
  */
 class Authorize implements HttpGetActionInterface
 {
     public function __construct(
         private RequestInterface $request,
         private RedirectFactory $redirectFactory,
-        private BackendHelper $backendHelper
+        private RawFactory $rawFactory,
+        private BackendHelper $backendHelper,
+        private EndpointGuard $guard,
+        private AuthorizationRequestValidator $requestValidator
     ) {
     }
 
     public function execute(): ResultInterface
     {
-        $params   = $this->request->getParams();
+        $status = $this->guard->check();
+        if ($status !== null) {
+            return $this->rawFactory->create()->setHttpResponseCode($status);
+        }
+
+        $validated = $this->requestValidator->validate($this->request->getParams());
+        if ($validated['error'] !== null) {
+            $result = $this->rawFactory->create()->setHttpResponseCode(400);
+            $result->setHeader('Content-Type', 'text/plain; charset=utf-8', true);
+
+            return $result->setContents($validated['error']);
+        }
+
+        // Forward only the OAuth parameters, never arbitrary query input.
+        $params   = array_filter($validated['params'], static fn($value) => $value !== '');
         $adminUrl = $this->backendHelper->getUrl('scandiweb_mcp/oauth/authorize') . '?' . http_build_query($params);
 
         return $this->redirectFactory->create()->setUrl($adminUrl);

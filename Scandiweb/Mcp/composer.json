@@ -1,6 +1,6 @@
 {
     "name": "scandiweb/module-mcp",
-    "description": "Self-contained Model Context Protocol (MCP) server for Magento 2. Bearer (Magento admin tokens) and OAuth 2.1 auth, a tool framework, and an admin-ACL-gated JSON-RPC endpoint. Magento-core dependencies only.",
+    "description": "Self-contained Model Context Protocol (MCP) server for Magento 2. OAuth 2.1 with MCP-only access tokens (optionally Magento admin tokens), a tool framework, and an admin-ACL-gated JSON-RPC endpoint. Magento-core dependencies only.",
     "type": "magento2-module",
     "license": "proprietary",
     "require": {
@@ -11,7 +11,9 @@
         "magento/module-integration": "*",
         "magento/module-user": "*",
         "magento/module-store": "*",
-        "magento/module-config": "*"
+        "magento/module-config": "*",
+        "magento/module-ui": "*",
+        "magento/module-cron": "*"
     },
     "autoload": {
         "files": [

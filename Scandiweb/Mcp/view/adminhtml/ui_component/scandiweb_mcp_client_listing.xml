@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<listing xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Ui:etc/ui_configuration.xsd">
+    <argument name="data" xsi:type="array">
+        <item name="js_config" xsi:type="array">
+            <item name="provider" xsi:type="string">scandiweb_mcp_client_listing.scandiweb_mcp_client_listing_data_source</item>
+        </item>
+    </argument>
+    <settings>
+        <spinner>scandiweb_mcp_client_columns</spinner>
+        <deps>
+            <dep>scandiweb_mcp_client_listing.scandiweb_mcp_client_listing_data_source</dep>
+        </deps>
+    </settings>
+    <dataSource name="scandiweb_mcp_client_listing_data_source" component="Magento_Ui/js/grid/provider">
+        <settings>
+            <storageConfig>
+                <param name="indexField" xsi:type="string">entity_id</param>
+            </storageConfig>
+            <updateUrl path="mui/index/render"/>
+        </settings>
+        <aclResource>Scandiweb_Mcp::oauth_manage</aclResource>
+        <dataProvider class="Magento\Framework\View\Element\UiComponent\DataProvider\DataProvider"
+                      name="scandiweb_mcp_client_listing_data_source">
+            <settings>
+                <requestFieldName>id</requestFieldName>
+                <primaryFieldName>entity_id</primaryFieldName>
+            </settings>
+        </dataProvider>
+    </dataSource>
+    <listingToolbar name="listing_top">
+        <settings>
+            <sticky>true</sticky>
+        </settings>
+        <paging name="listing_paging"/>
+    </listingToolbar>
+    <columns name="scandiweb_mcp_client_columns">
+        <column name="entity_id">
+            <settings>
+                <label translate="true">ID</label>
+                <sorting>desc</sorting>
+            </settings>
+        </column>
+        <column name="client_name">
+            <settings>
+                <label translate="true">Client Name (unverified)</label>
+            </settings>
+        </column>
+        <column name="client_id">
+            <settings>
+                <label translate="true">Client ID</label>
+            </settings>
+        </column>
+        <column name="redirect_uris" class="Scandiweb\Mcp\Ui\Component\Listing\Column\RedirectUris">
+            <settings>
+                <label translate="true">Redirect URIs</label>
+                <sortable>false</sortable>
+            </settings>
+        </column>
+        <column name="active_tokens">
+            <settings>
+                <label translate="true">Active Tokens</label>
+                <sortable>false</sortable>
+            </settings>
+        </column>
+        <column name="created_at" class="Magento\Ui\Component\Listing\Columns\Date" component="Magento_Ui/js/grid/columns/date">
+            <settings>
+                <dataType>date</dataType>
+                <label translate="true">Registered</label>
+            </settings>
+        </column>
+        <column name="authorized_at" class="Magento\Ui\Component\Listing\Columns\Date" component="Magento_Ui/js/grid/columns/date">
+            <settings>
+                <dataType>date</dataType>
+                <label translate="true">Last Authorized</label>
+            </settings>
+        </column>
+        <actionsColumn name="actions" class="Scandiweb\Mcp\Ui\Component\Listing\Column\ClientActions">
+            <settings>
+                <indexField>entity_id</indexField>
+            </settings>
+        </actionsColumn>
+    </columns>
+</listing>

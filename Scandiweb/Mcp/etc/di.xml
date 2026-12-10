@@ -32,4 +32,26 @@
             <argument name="logger" xsi:type="object">Scandiweb\Mcp\Logger\Logger</argument>
         </arguments>
     </type>
+
+    <!-- Admin grids: issued access tokens and registered OAuth clients. -->
+    <type name="Magento\Framework\View\Element\UiComponent\DataProvider\CollectionFactory">
+        <arguments>
+            <argument name="collections" xsi:type="array">
+                <item name="scandiweb_mcp_token_listing_data_source" xsi:type="string">Scandiweb\Mcp\Model\ResourceModel\Token\Grid\Collection</item>
+                <item name="scandiweb_mcp_client_listing_data_source" xsi:type="string">Scandiweb\Mcp\Model\ResourceModel\Client\Grid\Collection</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Scandiweb\Mcp\Model\ResourceModel\Token\Grid\Collection">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">scandiweb_mcp_oauth_token</argument>
+            <argument name="resourceModel" xsi:type="string">Scandiweb\Mcp\Model\ResourceModel\Token</argument>
+        </arguments>
+    </type>
+    <type name="Scandiweb\Mcp\Model\ResourceModel\Client\Grid\Collection">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">scandiweb_mcp_oauth_client</argument>
+            <argument name="resourceModel" xsi:type="string">Scandiweb\Mcp\Model\ResourceModel\Client</argument>
+        </arguments>
+    </type>
 </config>

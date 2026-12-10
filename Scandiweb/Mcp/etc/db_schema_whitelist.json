@@ -1,0 +1,64 @@
+{
+    "scandiweb_mcp_oauth_client": {
+        "column": {
+            "entity_id": true,
+            "client_id": true,
+            "client_secret": true,
+            "client_name": true,
+            "redirect_uris": true,
+            "created_at": true,
+            "authorized_at": true
+        },
+        "index": {
+            "SCANDIWEB_MCP_OAUTH_CLIENT_AUTHORIZED_AT": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "SCANDIWEB_MCP_OAUTH_CLIENT_CLIENT_ID": true
+        }
+    },
+    "scandiweb_mcp_oauth_code": {
+        "column": {
+            "entity_id": true,
+            "code": true,
+            "client_id": true,
+            "admin_id": true,
+            "redirect_uri": true,
+            "scope": true,
+            "code_challenge": true,
+            "code_challenge_method": true,
+            "resource": true,
+            "expires_at": true,
+            "created_at": true
+        },
+        "index": {
+            "SCANDIWEB_MCP_OAUTH_CODE_EXPIRES_AT": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "SCANDIWEB_MCP_OAUTH_CODE_CODE": true
+        }
+    },
+    "scandiweb_mcp_oauth_token": {
+        "column": {
+            "entity_id": true,
+            "token_hash": true,
+            "client_id": true,
+            "admin_id": true,
+            "scope": true,
+            "expires_at": true,
+            "revoked": true,
+            "last_used_at": true,
+            "created_at": true
+        },
+        "index": {
+            "SCANDIWEB_MCP_OAUTH_TOKEN_CLIENT_ID": true,
+            "SCANDIWEB_MCP_OAUTH_TOKEN_EXPIRES_AT": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "SCANDIWEB_MCP_OAUTH_TOKEN_TOKEN_HASH": true,
+            "SCANDIWEB_MCP_OAUTH_TOKEN_ADMIN_ID_ADMIN_USER_USER_ID": true
+        }
+    }
+}

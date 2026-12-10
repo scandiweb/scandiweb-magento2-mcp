@@ -3,20 +3,27 @@
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
     <default>
         <scandiweb_mcp>
+            <!-- Off until an admin switches it on: deploying the module exposes nothing. -->
             <general>
-                <enabled>1</enabled>
+                <enabled>0</enabled>
                 <server_name>Magento MCP Server</server_name>
             </general>
             <security>
                 <allowed_ips></allowed_ips>
+                <allow_admin_tokens>0</allow_admin_tokens>
             </security>
             <oauth>
-                <enabled>1</enabled>
-                <require_consent>1</require_consent>
+                <enabled>0</enabled>
+                <allowed_redirect_hosts>claude.ai,claude.com,chatgpt.com</allowed_redirect_hosts>
+                <allow_loopback_redirects>1</allow_loopback_redirects>
                 <authorization_code_lifetime>600</authorization_code_lifetime>
+                <access_token_lifetime>14400</access_token_lifetime>
+                <registration_rate_limit>10</registration_rate_limit>
+                <max_pending_clients>500</max_pending_clients>
+                <pending_client_lifetime_days>7</pending_client_lifetime_days>
             </oauth>
             <logging>
-                <enabled>0</enabled>
+                <enabled>1</enabled>
                 <log_level>basic</log_level>
             </logging>
         </scandiweb_mcp>

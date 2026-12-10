@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Service;
 
-use Magento\Framework\App\Config\ScopeConfigInterface;
+use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\ToolPool;
 
 /**
@@ -21,17 +21,14 @@ use Scandiweb\Mcp\Model\ToolPool;
 class Discovery
 {
     public function __construct(
-        private ScopeConfigInterface $scopeConfig,
+        private Config $config,
         private ToolPool $toolPool
     ) {
     }
 
     public function baseUrl(): string
     {
-        $url = $this->scopeConfig->getValue('web/secure/base_url')
-            ?: $this->scopeConfig->getValue('web/unsecure/base_url');
-
-        return rtrim((string)$url, '/') . '/';
+        return $this->config->getBaseUrl();
     }
 
     /**
