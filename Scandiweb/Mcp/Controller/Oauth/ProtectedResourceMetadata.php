@@ -15,6 +15,7 @@ use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\Controller\ResultInterface;
 use Scandiweb\Mcp\Service\Discovery;
+use Scandiweb\Mcp\Service\EndpointGuard;
 
 /**
  * /.well-known/oauth-protected-resource (RFC 9728).
@@ -23,12 +24,23 @@ class ProtectedResourceMetadata implements HttpGetActionInterface
 {
     public function __construct(
         private JsonFactory $jsonFactory,
-        private Discovery $discovery
+        private Discovery $discovery,
+        private EndpointGuard $guard
     ) {
     }
 
     public function execute(): ResultInterface
     {
-        return $this->jsonFactory->create()->setData($this->discovery->protectedResource());
+        $result = $this->jsonFactory->create();
+
+        // Also reachable as /mcp/oauth/<action>, so the gate lives here and not only in the router.
+        $status = $this->guard->check();
+        if ($status !== null) {
+            return $result->setHttpResponseCode($status)->setData([
+                'error' => $status === EndpointGuard::STATUS_DISABLED ? 'not_found' : 'access_denied',
+            ]);
+        }
+
+        return $result->setData($this->discovery->protectedResource());
     }
 }

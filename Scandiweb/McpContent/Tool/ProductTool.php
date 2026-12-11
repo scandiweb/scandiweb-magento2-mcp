@@ -313,10 +313,8 @@ class ProductTool extends AbstractContentTool
                 'attribute_options' => $this->getAttributeOptions($arguments),
                 default        => $this->error(sprintf('Unknown action "%s".', $action)),
             };
-        } catch (NoSuchEntityException $e) {
-            return $this->error($e->getMessage());
         } catch (Throwable $e) {
-            return $this->error('Product operation failed: ' . $e->getMessage());
+            return $this->exceptionError('Product operation failed', $e);
         }
     }
 

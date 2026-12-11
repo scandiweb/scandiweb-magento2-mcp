@@ -13,9 +13,12 @@ namespace Scandiweb\Mcp\Model;
 
 use Magento\Framework\Acl;
 use Magento\Framework\Acl\Builder as AclBuilder;
+use Magento\Framework\Exception\FileSystemException;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Registry;
+use Psr\Log\LoggerInterface;
 use Scandiweb\Mcp\Api\AuthContextInterface;
 use Scandiweb\Mcp\Api\ToolInterface;
 
@@ -24,11 +27,16 @@ use Scandiweb\Mcp\Api\ToolInterface;
  *  - the authenticated admin context (setAuthContext),
  *  - native Magento ACL checks (requireAnyResource / isAllowed),
  *  - a secure-area write wrapper (runSecure),
- *  - {success,data} / {error:{message}} envelopes,
+ *  - {success,data} / {error:{message}} envelopes, including one for caught
+ *    exceptions that keeps internal detail out of the response (exceptionError),
  *  - automatic tool naming (vendor_module_tool) and a readable title.
  */
 abstract class AbstractTool implements ToolInterface
 {
+    /** Messages that look like SQL, stack frames or file paths are never shown to the client. */
+    private const UNSAFE_MESSAGE = '~SQLSTATE|\\b(SELECT|INSERT|UPDATE|DELETE)\\b.+\\b(FROM|INTO|SET)\\b|\\.php\\b'
+        . '|(?<![\\w:/.])/[\\w.-]+/[\\w.-]+|\\b[A-Za-z]:\\\\|Stack trace~is';
+
     protected ?AuthContextInterface $authContext = null;
 
     private ?Acl $acl = null;
@@ -156,6 +164,67 @@ abstract class AbstractTool implements ToolInterface
     protected function error(string $message, array $extra = []): array
     {
         return array_merge(['success' => false, 'error' => ['message' => $message]], $extra);
+    }
+
+    /**
+     * Error envelope for a caught exception.
+     *
+     * Magento's own user-facing exceptions (validation, "no such entity", …) are
+     * passed on, because the connected AI needs them to correct its call. Anything
+     * else — or a message that looks like SQL or a file path — is written to the
+     * log and replaced with a reference, so internals are not disclosed.
+     *
+     * @return array<string,mixed>
+     */
+    protected function exceptionError(string $context, \Throwable $e): array
+    {
+        $message = $this->safeExceptionMessage($e);
+        if ($message !== null) {
+            return $this->error($context . ': ' . $message);
+        }
+
+        $reference = bin2hex(random_bytes(4));
+        try {
+            $this->errorLogger()->error(
+                sprintf('tool %s: %s [ref %s]: %s', $this->getName(), $context, $reference, $e->getMessage()),
+                ['exception' => $e]
+            );
+        } catch (\Throwable $loggingFailure) {
+            // Logging must never turn a handled failure into a fatal one.
+        }
+
+        return $this->error(sprintf('%s. Details are in the server log (ref %s).', $context, $reference));
+    }
+
+    /**
+     * The module's own log (var/log/scandiweb_mcp.log), falling back to Magento's.
+     */
+    private function errorLogger(): LoggerInterface
+    {
+        try {
+            $logger = $this->objectManager->get('Scandiweb\\Mcp\\Logger\\Logger');
+            if ($logger instanceof LoggerInterface) {
+                return $logger;
+            }
+        } catch (\Throwable $e) {
+            // fall through to the default logger
+        }
+
+        return $this->objectManager->get(LoggerInterface::class);
+    }
+
+    /**
+     * The exception's message when it is safe to show to the client, else null.
+     */
+    protected function safeExceptionMessage(\Throwable $e): ?string
+    {
+        // Filesystem errors are localized too, but they quote server paths.
+        if (!$e instanceof LocalizedException || $e instanceof FileSystemException) {
+            return null;
+        }
+        $message = $e->getMessage();
+
+        return $message === '' || preg_match(self::UNSAFE_MESSAGE, $message) ? null : $message;
     }
 
     /**

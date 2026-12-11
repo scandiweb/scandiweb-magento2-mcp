@@ -11,7 +11,10 @@ declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Service;
 
-use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\Area;
+use Magento\Framework\App\State;
+use Scandiweb\Mcp\Exception\ProtocolException;
+use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\ToolPool;
 
 /**
@@ -21,20 +24,27 @@ use Scandiweb\Mcp\Model\ToolPool;
 class McpServer
 {
     private const PROTOCOL_VERSION = '2025-06-18';
-    private const XML_SERVER_NAME   = 'scandiweb_mcp/general/server_name';
 
     private ?Authenticator $auth = null;
 
+    private ?string $clientIp = null;
+
     public function __construct(
         private ToolPool $toolPool,
-        private ScopeConfigInterface $scopeConfig,
-        private RequestLogger $requestLogger
+        private Config $config,
+        private RequestLogger $requestLogger,
+        private State $appState
     ) {
     }
 
     public function setAuthenticator(Authenticator $auth): void
     {
         $this->auth = $auth;
+    }
+
+    public function setClientIp(?string $ip): void
+    {
+        $this->clientIp = $ip;
     }
 
     /**
@@ -47,11 +57,11 @@ class McpServer
     public function process(array $rpc): ?array
     {
         $id     = $rpc['id'] ?? null;
-        $method = $rpc['method'] ?? '';
-        $params = $rpc['params'] ?? [];
+        $method = is_string($rpc['method'] ?? null) ? $rpc['method'] : '';
+        $params = is_array($rpc['params'] ?? null) ? $rpc['params'] : [];
 
         // Notifications (e.g. notifications/initialized) carry no id → no response.
-        if ($id === null && str_starts_with((string)$method, 'notifications/')) {
+        if ($id === null && str_starts_with($method, 'notifications/')) {
             return null;
         }
 
@@ -61,12 +71,16 @@ class McpServer
                 'ping'        => (object)[],
                 'tools/list'  => $this->toolsList(),
                 'tools/call'  => $this->toolsCall($params),
-                default       => throw new \InvalidArgumentException("Method not found: {$method}", -32601),
+                default       => throw new ProtocolException('Method not found.', -32601),
             };
-        } catch (\InvalidArgumentException $e) {
+        } catch (ProtocolException $e) {
+            // Raised only by this class, with messages written for the client.
             return $this->rpcError($id, (int)($e->getCode() ?: -32602), $e->getMessage());
         } catch (\Throwable $e) {
-            return $this->rpcError($id, -32603, 'Internal error: ' . $e->getMessage());
+            // Anything else may carry SQL or file paths: keep the detail in the log.
+            $reference = $this->requestLogger->logException('MCP ' . ($method !== '' ? $method : 'request'), $e);
+
+            return $this->rpcError($id, -32603, sprintf('Internal error (ref %s). Details are in the server log.', $reference));
         }
 
         return ['jsonrpc' => '2.0', 'id' => $id, 'result' => $result];
@@ -78,7 +92,7 @@ class McpServer
             'protocolVersion' => self::PROTOCOL_VERSION,
             'capabilities'    => ['tools' => ['listChanged' => false]],
             'serverInfo'      => [
-                'name'    => (string)($this->scopeConfig->getValue(self::XML_SERVER_NAME) ?: 'Magento MCP Server'),
+                'name'    => $this->config->getServerName(),
                 'version' => '1.0.0',
             ],
         ];
@@ -98,25 +112,40 @@ class McpServer
 
     private function toolsCall(array $params): array
     {
-        $name      = $params['name'] ?? '';
+        $name      = is_string($params['name'] ?? null) ? $params['name'] : '';
         $arguments = $params['arguments'] ?? [];
 
         $tool = $this->toolPool->getTool($name);
         if ($tool === null) {
-            throw new \InvalidArgumentException("Tool not found: {$name}");
+            throw new ProtocolException('Tool not found.');
         }
         if ($this->auth !== null && !$this->auth->canUseTool($name)) {
-            throw new \InvalidArgumentException("Access denied for tool: {$name}");
+            throw new ProtocolException("Access denied for tool: {$name}");
         }
         if ($this->auth !== null && method_exists($tool, 'setAuthContext')) {
             $tool->setAuthContext($this->auth);
         }
 
-        $args         = is_array($arguments) ? $arguments : [];
-        $result       = $tool->execute($args);
-        $errorMessage = $this->extractError($result);
+        $args     = is_array($arguments) ? $arguments : [];
+        $identity = [
+            'admin_id'  => $this->auth?->getAdminUserId(),
+            'client_id' => $this->auth?->getClientId(),
+            'auth'      => $this->auth?->getAuthMethod(),
+            'ip'        => $this->clientIp,
+        ];
 
-        $this->requestLogger->logToolCall($name, $errorMessage !== null, $errorMessage, $args);
+        try {
+            // Tools act for an admin user, so they run with the adminhtml area code
+            // and code that asks "is this an admin save?" answers yes. See the README
+            // ("How tool calls execute") for what this does and does not cover.
+            $result = $this->appState->emulateAreaCode(Area::AREA_ADMINHTML, static fn() => $tool->execute($args));
+        } catch (\Throwable $e) {
+            $this->requestLogger->logToolCall($name, true, 'Unhandled exception: ' . get_class($e), $args, [], $identity);
+            throw $e;
+        }
+
+        $errorMessage = $this->extractError($result);
+        $this->requestLogger->logToolCall($name, $errorMessage !== null, $errorMessage, $args, $result, $identity);
 
         return [
             'content'      => [['type' => 'text', 'text' => json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]],

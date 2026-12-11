@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
+    <menu>
+        <add id="Scandiweb_Mcp::menu" title="MCP Server" translate="title" module="Scandiweb_Mcp"
+             sortOrder="90" parent="Magento_Backend::system" resource="Scandiweb_Mcp::oauth_manage"/>
+        <add id="Scandiweb_Mcp::menu_tokens" title="Access Tokens" translate="title" module="Scandiweb_Mcp"
+             sortOrder="10" parent="Scandiweb_Mcp::menu" action="scandiweb_mcp/token/index"
+             resource="Scandiweb_Mcp::oauth_manage"/>
+        <add id="Scandiweb_Mcp::menu_clients" title="OAuth Clients" translate="title" module="Scandiweb_Mcp"
+             sortOrder="20" parent="Scandiweb_Mcp::menu" action="scandiweb_mcp/client/index"
+             resource="Scandiweb_Mcp::oauth_manage"/>
+    </menu>
+</config>

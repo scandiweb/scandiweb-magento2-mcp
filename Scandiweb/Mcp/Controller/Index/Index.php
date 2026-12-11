@@ -18,9 +18,11 @@ use Magento\Framework\App\Request\InvalidRequestException;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\Controller\Result\RawFactory;
-use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
+use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Service\Authenticator;
+use Scandiweb\Mcp\Service\EndpointGuard;
 use Scandiweb\Mcp\Service\McpServer;
+use Scandiweb\Mcp\Service\RateLimiter;
 use Scandiweb\Mcp\Service\RequestLogger;
 
 /**
@@ -28,7 +30,10 @@ use Scandiweb\Mcp\Service\RequestLogger;
  */
 class Index extends Action implements CsrfAwareActionInterface
 {
-    private const XML_ENABLED = 'scandiweb_mcp/general/enabled';
+    /** Failed authentications logged per client address per window; the rest are dropped. */
+    private const FAILED_AUTH_LOG_LIMIT = 20;
+
+    private const FAILED_AUTH_LOG_WINDOW = 600;
 
     public function __construct(
         Context $context,
@@ -36,9 +41,10 @@ class Index extends Action implements CsrfAwareActionInterface
         private RawFactory $rawFactory,
         private McpServer $mcpServer,
         private Authenticator $authenticator,
-        private RemoteAddress $remoteAddress,
-        private \Magento\Framework\App\Config\ScopeConfigInterface $scopeConfig,
-        private RequestLogger $requestLogger
+        private EndpointGuard $guard,
+        private Config $config,
+        private RequestLogger $requestLogger,
+        private RateLimiter $rateLimiter
     ) {
         parent::__construct($context);
     }
@@ -55,6 +61,13 @@ class Index extends Action implements CsrfAwareActionInterface
 
     public function execute()
     {
+        // Master switch first: a disabled server answers 404 to every method.
+        if (!$this->config->isEnabled()) {
+            return $this->jsonFactory->create()
+                ->setHttpResponseCode(EndpointGuard::STATUS_DISABLED)
+                ->setData($this->rpcError(-32000, 'Not found.'));
+        }
+
         $this->setCorsHeaders();
         $method = $this->getRequest()->getMethod();
 
@@ -71,30 +84,34 @@ class Index extends Action implements CsrfAwareActionInterface
 
         $result = $this->jsonFactory->create();
 
-        if (!$this->scopeConfig->isSetFlag(self::XML_ENABLED)) {
-            return $result->setHttpResponseCode(503)->setData($this->rpcError(-32000, 'MCP Server is disabled.'));
-        }
-
-        if (!$this->authenticator->isIpAllowed($this->remoteAddress->getRemoteAddress())) {
+        if ($this->guard->check(false) === EndpointGuard::STATUS_IP_BLOCKED) {
             return $result->setHttpResponseCode(403)->setData($this->rpcError(-32002, 'Access denied: IP not allowed.'));
         }
 
-        $ip   = $this->remoteAddress->getRemoteAddress();
+        $ip   = $this->guard->getClientIp();
         $auth = $this->authenticator->authenticate($this->getRequest());
 
         if (!$auth['success']) {
-            $this->requestLogger->logAuth(false, null, $auth['error'], $ip);
-            // Point OAuth-capable clients at the discovery document.
-            $this->getResponse()->setHeader(
-                'WWW-Authenticate',
-                sprintf('Bearer resource_metadata="%s"', $this->getBaseUrl() . '.well-known/oauth-protected-resource'),
-                true
-            );
+            // Anyone can send unauthenticated requests: keep them from filling the log.
+            if ($this->rateLimiter->attempt('auth_failure_log', (string)$ip, self::FAILED_AUTH_LOG_LIMIT, self::FAILED_AUTH_LOG_WINDOW)) {
+                $this->requestLogger->logAuth(false, null, $auth['error'], $ip);
+            }
+            // Point OAuth-capable clients at the discovery document (only when OAuth is on).
+            $challenge = $this->config->isOauthEnabled()
+                ? sprintf('Bearer resource_metadata="%s"', $this->config->getBaseUrl() . '.well-known/oauth-protected-resource')
+                : 'Bearer';
+            $this->getResponse()->setHeader('WWW-Authenticate', $challenge, true);
 
             return $result->setHttpResponseCode(401)->setData($this->rpcError(-32001, $auth['error']));
         }
 
-        $this->requestLogger->logAuth(true, $this->authenticator->getAdminUserId(), null, $ip);
+        $this->requestLogger->logAuth(
+            true,
+            $this->authenticator->getAdminUserId(),
+            null,
+            $ip,
+            $this->authenticator->getClientId()
+        );
 
         $this->getResponse()->setHeader('Mcp-Session-Id', bin2hex(random_bytes(16)), true);
 
@@ -105,6 +122,7 @@ class Index extends Action implements CsrfAwareActionInterface
         }
 
         $this->mcpServer->setAuthenticator($this->authenticator);
+        $this->mcpServer->setClientIp($ip);
         $response = $this->mcpServer->process($payload);
 
         // Notifications produce no response body.
@@ -115,6 +133,11 @@ class Index extends Action implements CsrfAwareActionInterface
         return $result->setData($response);
     }
 
+    /**
+     * A wildcard origin is safe here only because authentication is a Bearer
+     * header that a browser never attaches on its own. If this endpoint ever
+     * accepts cookies or tokens in the URL, this header must go.
+     */
     private function setCorsHeaders(): void
     {
         $r = $this->getResponse();
@@ -127,12 +150,6 @@ class Index extends Action implements CsrfAwareActionInterface
     private function raw(int $code)
     {
         return $this->rawFactory->create()->setHttpResponseCode($code);
-    }
-
-    private function getBaseUrl(): string
-    {
-        return rtrim((string)$this->scopeConfig->getValue('web/secure/base_url')
-            ?: (string)$this->scopeConfig->getValue('web/unsecure/base_url'), '/') . '/';
     }
 
     private function rpcError(int $code, string $message): array

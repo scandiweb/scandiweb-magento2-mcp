@@ -8,7 +8,7 @@ This repository bundles two modules:
 
 | Module | Composer package | Purpose |
 |---|---|---|
-| **Scandiweb_Mcp** | `scandiweb/module-mcp` | The MCP server — `/mcp` JSON-RPC endpoint, Streamable HTTP transport, Bearer + OAuth 2.1 authentication, and a tool framework. **Magento-core dependencies only.** |
+| **Scandiweb_Mcp** | `scandiweb/module-mcp` | The MCP server — `/mcp` JSON-RPC endpoint, Streamable HTTP transport, OAuth 2.1 authentication with MCP-only access tokens, and a tool framework. **Magento-core dependencies only.** |
 | **Scandiweb_McpContent** | `scandiweb/module-mcp-content` | Content-editing tools (CMS pages/blocks, categories and products + image upload, Hyvä liveview CMS, Snowdog menus) that register into the server. |
 
 `Scandiweb_Mcp` runs on its own; `Scandiweb_McpContent` is optional and adds the content tools.
@@ -45,11 +45,14 @@ a nav entry via `scandiweb_mcpcontent_cmsblock`, `scandiweb_mcpcontent_cmspage`,
 - **Standard MCP endpoint** — a single JSON-RPC 2.0 endpoint at `POST /mcp` speaking the MCP
   *Streamable HTTP* transport (`initialize`, `tools/list`, `tools/call`), compatible with
   Claude Code, Claude Desktop / claude.ai, ChatGPT, and any other MCP client.
-- **Two authentication methods**, both resolving to a native Magento admin token:
-  - **Bearer token** — a standard Magento admin access token, ideal for CLI clients.
-  - **OAuth 2.1** (Authorization Code + PKCE, dynamic client registration, discovery via
-    `/.well-known/*`) — fully automatic for the Claude / ChatGPT apps: paste the URL, sign in
-    to Magento admin, click Authorize.
+- **OAuth 2.1 authentication** (Authorization Code + mandatory PKCE, dynamic client
+  registration, discovery via `/.well-known/*`) — automatic for Claude, Claude Code and ChatGPT:
+  paste the URL, sign in to Magento admin, click Authorize. It issues an **MCP-only access
+  token**: opaque, time-limited, revocable from the admin, and useless against Magento's REST
+  or GraphQL APIs. Authorizations can only be sent to an admin-configured list of redirect
+  hosts.
+- **Magento admin tokens as Bearer** — supported as an explicit opt-in (off by default), for
+  clients that cannot use OAuth.
 - **Native access control** — every tool is a resource in Magento's admin **role ACL**
   (*System → User Roles → MCP Server → MCP Tools*); a tool call succeeds only if the
   authenticated admin's role holds it. The AI can never do more than the role allows.
@@ -57,9 +60,11 @@ a nav entry via `scandiweb_mcpcontent_cmsblock`, `scandiweb_mcpcontent_cmspage`,
   JSON input schema, so connected clients discover exactly how to call it.
 - **Extensible tool framework** — add your own tools by implementing one interface and
   registering them via `di.xml`; ACL entries are generated automatically.
-- **Operational controls** — enable/disable switch, IP allowlist, OAuth consent screen,
-  request logging (`var/log/scandiweb_mcp.log`).
-- **Zero third-party dependencies** — Magento core only; no parallel user/token store.
+- **Operational controls** — off until enabled, IP allowlist with CIDR ranges covering every
+  endpoint, OAuth consent screen that shows where access is being sent, admin grids to list and
+  revoke tokens and clients, and an audit log of every tool call
+  (`var/log/scandiweb_mcp.log`, on by default).
+- **Zero third-party dependencies** — Magento core only.
 
 Built-in tool:
 
@@ -121,6 +126,19 @@ bin/magento setup:upgrade
 bin/magento setup:di:compile         # production mode only
 bin/magento cache:flush
 ```
+
+The server is **disabled after installation** — no endpoint responds until you enable it:
+
+```bash
+bin/magento config:set scandiweb_mcp/general/enabled 1
+bin/magento config:set scandiweb_mcp/oauth/enabled 1
+bin/magento cache:flush
+```
+
+Upgrading an existing installation? Read
+[Upgrading from an earlier version](Scandiweb/Mcp/README.md#upgrading-from-an-earlier-version)
+first: defaults and the token model changed.
+
 ---
 
 ## Quick start
@@ -131,18 +149,23 @@ bin/magento cache:flush
      -H "Content-Type: application/json" \
      -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
    # → HTTP 401 with a WWW-Authenticate header = endpoint is up (authentication required).
+   # → HTTP 404 = the MCP server is not enabled yet.
    ```
 2. **Grant permissions:** *System → User Roles → (role) → Role Resources → MCP Server → MCP Tools* —
    grant the tools the role may use (a super-admin role has them all).
-3. **Connect a client:** see [`Scandiweb/Mcp/README.md`](Scandiweb/Mcp/README.md) —
-   Claude Code (Bearer token) and the Claude / ChatGPT apps (OAuth) are covered step by step.
+3. **Check the redirect allowlist:** *Stores → Configuration → Scandiweb → MCP Server → OAuth 2.1 →
+   Allowed Redirect Hosts* — keep only the AI services you connect.
+4. **Connect a client:** see [`Scandiweb/Mcp/README.md`](Scandiweb/Mcp/README.md) —
+   Claude Code, the Claude apps and ChatGPT (all via OAuth) are covered step by step.
 
 ---
 
 ## Configuration
 
 **Stores → Configuration → Scandiweb → MCP Server** — enable/disable, server name, allowed IPs,
-OAuth options, and request logging. Full table in the server module's README.
+OAuth options (redirect hosts, token lifetime, registration limits), and the audit log. Full
+table in the server module's README. Issued tokens and registered clients are managed under
+**System → MCP Server**.
 
 ---
 
@@ -152,6 +175,7 @@ OAuth options, and request logging. Full table in the server module's README.
 .
 ├── README.md            # this file — overview, features, install
 ├── LICENSE              # Open Software License 3.0
+├── phpunit.xml.dist     # standalone unit-test runner (see dev/tests/unit/bootstrap.php)
 └── Scandiweb/
     ├── Mcp/             # scandiweb/module-mcp — MCP server, auth, tool framework
     └── McpContent/      # scandiweb/module-mcp-content — content-editing tools
@@ -165,9 +189,19 @@ straight copy.
 ## Security
 
 Every tool call runs as an authenticated Magento admin user and is gated by that user's **role
-ACL** — the AI can only do what the role allows. Prefer a dedicated, least-privilege admin role
-for AI access, keep token lifetimes short, and use the *Allowed IP Addresses* setting where the
-client's egress IP is known. See the server module's README for details.
+ACL** — the AI can only do what the role allows.
+
+- Use a **dedicated admin user with a least-privilege role** for AI access, never a super-admin.
+- The CMS and Hyvä tools let the connected AI **write raw HTML and JavaScript to the storefront**.
+  That is by design, and it makes **prompt injection** a real risk: text hidden in a page or
+  document the AI reads can try to steer it into publishing attacker-supplied markup. Grant
+  content tools only where needed and review changes — the audit log records every call.
+- OAuth access tokens work on `/mcp` only and can be revoked under *System → MCP Server*. Keep
+  the redirect-host allowlist short and read the consent screen before approving.
+- Use *Allowed IP Addresses* where the client's addresses are known, and keep the module disabled
+  when no integration is in use.
+
+See the [server module's README](Scandiweb/Mcp/README.md#security) for the full list.
 
 ---
 

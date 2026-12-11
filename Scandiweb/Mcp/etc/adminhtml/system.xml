@@ -14,9 +14,9 @@
                 <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">
                     <label>Enable MCP Server</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <comment>Enable or disable the /mcp MCP endpoint.</comment>
+                    <comment>Master switch. When set to No, /mcp, the OAuth endpoints and the /.well-known discovery documents all answer 404 and no token is accepted.</comment>
                 </field>
-                <field id="server_name" translate="label" type="text" sortOrder="20" showInDefault="1">
+                <field id="server_name" translate="label comment" type="text" sortOrder="20" showInDefault="1">
                     <label>Server Name</label>
                     <comment>Reported to MCP clients in the initialize handshake.</comment>
                 </field>
@@ -25,23 +25,72 @@
                 <label>Security</label>
                 <field id="allowed_ips" translate="label comment" type="textarea" sortOrder="10" showInDefault="1">
                     <label>Allowed IP Addresses</label>
-                    <comment>One per line. Leave empty to allow all IPs (authentication is still required).</comment>
+                    <comment><![CDATA[One address or CIDR range per line (IPv4 or IPv6), e.g. <code>203.0.113.7</code> or <code>198.51.100.0/24</code>. Applies to /mcp <strong>and</strong> to every OAuth endpoint, including the consent screen, so list both the MCP client's outgoing addresses and the addresses admins authorize from. Empty = any address (authentication is still required). Behind a CDN or load balancer Magento must be configured to read the real client address, otherwise every request appears to come from the proxy; if you do that through a forwarded header, also configure Magento's trusted proxies, or the header can be forged (see the module README).]]></comment>
+                </field>
+                <field id="allow_admin_tokens" translate="label comment" type="select" sortOrder="20" showInDefault="1">
+                    <label>Allow Magento Admin Tokens</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment><![CDATA[Also accept native Magento admin tokens (from <code>/rest/V1/integration/admin/token</code>) as Bearer tokens on /mcp. Such a token is a full Web API credential for the admin's whole role, not only for MCP, and it is not listed in the Access Tokens grid. Leave this off unless a client cannot use OAuth, and then use a dedicated admin user with a minimal role.]]></comment>
                 </field>
             </group>
             <group id="oauth" translate="label" type="text" sortOrder="30" showInDefault="1">
                 <label>OAuth 2.1</label>
-                <field id="enabled" translate="label" type="select" sortOrder="10" showInDefault="1">
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">
                     <label>Enable OAuth</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When set to No, client registration, authorization, the token endpoint and the discovery documents answer 404, and access tokens issued earlier stop working.</comment>
                 </field>
-                <field id="require_consent" translate="label" type="select" sortOrder="20" showInDefault="1">
-                    <label>Require User Consent</label>
+                <field id="allowed_redirect_hosts" translate="label comment" type="textarea" sortOrder="20" showInDefault="1">
+                    <label>Allowed Redirect Hosts</label>
+                    <comment><![CDATA[Hosts an authorization may be sent back to, one per line (or comma-separated). A client can register only https redirect URIs on these hosts; <code>*.example.com</code> allows subdomains. List only the services you actually connect, e.g. <code>claude.ai</code>, <code>claude.com</code>, <code>chatgpt.com</code>. Removing a host also blocks clients registered with it earlier.]]></comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="allow_loopback_redirects" translate="label comment" type="select" sortOrder="30" showInDefault="1">
+                    <label>Allow Loopback Redirects</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Accept redirect URIs on localhost / 127.0.0.1 / [::1]. Needed for command-line clients such as Claude Code, which receive the authorization on the user's own machine.</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
                 </field>
-                <field id="authorization_code_lifetime" translate="label comment" type="text" sortOrder="30" showInDefault="1">
+                <field id="access_token_lifetime" translate="label comment" type="text" sortOrder="40" showInDefault="1">
+                    <label>Access Token Lifetime (seconds)</label>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                    <comment>How long an issued MCP access token is valid. Default 14400 (4 hours). The client has to be authorized again afterwards. Tokens can be revoked earlier under System &gt; MCP Server &gt; Access Tokens.</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="authorization_code_lifetime" translate="label comment" type="text" sortOrder="50" showInDefault="1">
                     <label>Authorization Code Lifetime (seconds)</label>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                    <comment>How long a one-time authorization code is valid between consent and token exchange. Default 600 (10 min).</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="registration_rate_limit" translate="label comment" type="text" sortOrder="60" showInDefault="1">
+                    <label>Client Registrations per IP per Hour</label>
                     <validate>validate-digits</validate>
-                    <comment>How long a one-time authorization code is valid between consent and token exchange. Default 600 (10 min). The issued access token's lifetime is Magento's admin token lifetime (Services &gt; OAuth).</comment>
+                    <comment>Default 10. 0 removes the limit (not recommended: registration is unauthenticated).</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="max_pending_clients" translate="label comment" type="text" sortOrder="70" showInDefault="1">
+                    <label>Maximum Unauthorized Clients</label>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                    <comment>Upper bound on registered clients that no admin has authorized yet. When it is reached, the oldest unauthorized client is dropped for each new registration; clients registered in the last 15 minutes are kept, and registration is refused at four times this number. Default 500.</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="pending_client_lifetime_days" translate="label comment" type="text" sortOrder="80" showInDefault="1">
+                    <label>Unauthorized Client Lifetime (days)</label>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                    <comment>Registered clients that were never authorized are deleted by cron after this many days. Default 7.</comment>
                     <depends>
                         <field id="enabled">1</field>
                     </depends>
@@ -50,9 +99,9 @@
             <group id="logging" translate="label" type="text" sortOrder="40" showInDefault="1">
                 <label>Logging</label>
                 <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">
-                    <label>Enable Request Logging</label>
+                    <label>Enable Audit Log</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <comment>Log MCP tool calls and authentication outcomes to var/log/scandiweb_mcp.log.</comment>
+                    <comment>Record every tool call (admin user, OAuth client, tool, action, entity ids), authentication outcomes and OAuth events in var/log/scandiweb_mcp.log. MCP writes do not appear in Magento's admin action log, so this is the audit trail. Server-side errors are logged regardless of this setting.</comment>
                 </field>
                 <field id="log_level" translate="label comment" type="select" sortOrder="20" showInDefault="1">
                     <label>Log Level</label>

@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Cron:etc/crontab.xsd">
+    <group id="default">
+        <!-- Expired authorization codes, never-authorized clients, long-expired tokens. -->
+        <job name="scandiweb_mcp_oauth_cleanup" instance="Scandiweb\Mcp\Cron\OAuthCleanup" method="execute">
+            <schedule>17 * * * *</schedule>
+        </job>
+    </group>
+</config>

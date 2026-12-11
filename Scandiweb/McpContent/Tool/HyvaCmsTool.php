@@ -169,7 +169,7 @@ class HyvaCmsTool extends AbstractContentTool
                 default                => $this->error(sprintf('Unknown action "%s".', $action)),
             };
         } catch (\Throwable $e) {
-            return $this->error('Hyvä CMS operation failed: ' . $e->getMessage());
+            return $this->exceptionError('Hyvä CMS operation failed', $e);
         }
     }
 

@@ -15,6 +15,7 @@
             <module name="Magento_Cms"/>
             <module name="Magento_Catalog"/>
             <module name="Magento_CatalogInventory"/>
+            <module name="Magento_Eav"/>
             <module name="Magento_Store"/>
             <!--
                 Hyvä liveview CMS is a SOFT dependency. It is declared so that, when

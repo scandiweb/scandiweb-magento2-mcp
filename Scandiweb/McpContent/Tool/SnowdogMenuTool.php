@@ -143,7 +143,7 @@ class SnowdogMenuTool extends AbstractContentTool
                 default       => $this->error(sprintf('Unknown action "%s".', $action)),
             };
         } catch (\Throwable $e) {
-            return $this->error('Snowdog menu operation failed: ' . $e->getMessage());
+            return $this->exceptionError('Snowdog menu operation failed', $e);
         }
     }
 

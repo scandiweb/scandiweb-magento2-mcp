@@ -1,6 +1,6 @@
 # Scandiweb Magento Privacy Notice
 
-Last updated: 13 October 2026
+Last updated: 10 December 2026
 
 This notice explains how data is handled when you use **Scandiweb Magento**, the ChatGPT/Codex integration for a Magento store running the **Scandiweb Magento MCP** modules. It covers the standard connection to a merchant-hosted MCP server and information you choose to send to us for support.
 
@@ -46,11 +46,11 @@ Sign in on the merchant's Magento authorization page. Do not put passwords, acce
 
 ## 4. Store-side logging and cookies
 
-The module's optional MCP request logging is **disabled by default**.
+The module's MCP audit log is **enabled by default** and can be switched off by the merchant.
 
-When the merchant enables it, basic logging can record tool names, authentication outcomes, administrator identifiers, IP addresses, timestamps, and errors. Debug logging can additionally record tool arguments, including content or images included in those arguments. Records are written to the merchant's Magento log files.
+While enabled, basic logging records tool names and actions, identifiers of the records a tool call touched, authentication outcomes, administrator identifiers, OAuth client identifiers and names, registered redirect addresses, IP addresses, timestamps, and errors. Debug logging can additionally record tool arguments, including content or images included in those arguments. Records are written to the merchant's Magento log files. Details of unexpected server-side errors are logged even when the audit log is switched off.
 
-The merchant controls whether this logging is enabled and who may access it. Disabling MCP request logging does not disable Magento, web-server, hosting, CDN, backup, or security logs. Those systems may record separate operational information under the operator's own configuration and policies.
+The merchant controls whether this logging is enabled and who may access it. Disabling the MCP audit log does not disable Magento, web-server, hosting, CDN, backup, or security logs. Those systems may record separate operational information under the operator's own configuration and policies.
 
 Magento's browser-based sign-in and consent flow may use Magento session cookies. The standard MCP modules do not add advertising cookies or Scandiweb analytics tracking. The merchant's site, AI client, GitHub, and any separately visited Scandiweb website can have their own cookie and privacy practices.
 
@@ -79,10 +79,11 @@ The standard module does not impose one retention period across all merchants or
 | Information | Retention or expiry |
 | --- | --- |
 | Magento business records and uploaded media | Remain in the merchant's environment until changed or deleted under its normal content, backup, and retention procedures; disconnecting the plugin does not delete them |
-| OAuth authorization codes | Valid for 600 seconds by default, configurable by the merchant, and removed from the module's code table when consumed; unused or expired records can remain until the operator removes them |
-| OAuth client registrations | Remain in the merchant's database until removed by the operator; the module does not assign them an automatic retention deadline |
-| Magento access tokens | Follow Magento's configured token lifetime and validation or revocation rules; token expiry and deletion of related historical records are separate matters |
-| Optional MCP request logs and infrastructure logs | Remain until rotated, deleted, or otherwise removed under the merchant's operational procedures; the MCP module does not provide an automatic age-based log-purge schedule |
+| OAuth authorization codes | Stored only as a hash. Valid for 600 seconds by default, configurable by the merchant, and removed from the module's code table when consumed; unused or expired records are deleted by the module's hourly scheduled task, which depends on Magento cron running |
+| OAuth client registrations | Registrations that no administrator has authorized are deleted by the scheduled task after 7 days by default (configurable), or earlier when the configured maximum is exceeded. Authorized registrations remain in the merchant's database until an administrator deletes them |
+| MCP access tokens | Stored only as a hash, together with the administrator and client identifiers and the time of last use. Valid for 4 hours by default, configurable by the merchant, and revocable by an administrator at any time; expired records are deleted by the scheduled task 30 days after expiry |
+| Magento access tokens (only where the merchant has enabled their use with the MCP server) | Follow Magento's configured token lifetime and validation or revocation rules; token expiry and deletion of related historical records are separate matters |
+| MCP audit logs and infrastructure logs | Remain until rotated, deleted, or otherwise removed under the merchant's operational procedures; the MCP module does not provide an automatic age-based log-purge schedule |
 | Private support, privacy, and security correspondence received by Scandiweb | Kept while the request is active. At closure, continued retention is reviewed and limited to what is still needed for follow-up, resolving a related defect or dispute, security investigation, or legal obligations; records are deleted or de-identified when those purposes no longer require them |
 | Public GitHub issues and contributions | Remain public under the repository's and GitHub's retention and removal processes; closing an issue does not itself remove its contents or copies made by others |
 | Data held by the AI-client provider | Follows the provider's applicable account settings, policies, and agreements; disconnecting this integration does not itself erase prior chats or tool results |
@@ -95,7 +96,8 @@ You or an authorized store administrator can:
 
 - Choose whether to connect the store and which tools the Magento role permits.
 - Disconnect the integration in the AI client and use the merchant's Magento controls to revoke access, disable the connected administrator, remove permissions, or disable the MCP server.
-- Enable or disable optional MCP request logging and arrange deletion or rotation of store-side logs and authorization records.
+- Revoke individual MCP access tokens and delete registered clients in the Magento admin.
+- Enable or disable the MCP audit log and arrange deletion or rotation of store-side logs and authorization records.
 - Use the AI provider's controls for information held in that account.
 
 Revoking access stops future authorized use through that credential or role; it does not reverse completed store changes or erase existing records in other systems.

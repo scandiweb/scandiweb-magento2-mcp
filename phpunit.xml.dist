@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Standalone runner; see dev/tests/unit/bootstrap.php. -->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         bootstrap="dev/tests/unit/bootstrap.php"
+         colors="true"
+         cacheResult="false">
+    <testsuites>
+        <testsuite name="Scandiweb MCP unit tests">
+            <directory>Scandiweb/Mcp/Test/Unit</directory>
+            <directory>Scandiweb/McpContent/Test/Unit</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

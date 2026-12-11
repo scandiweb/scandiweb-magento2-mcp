@@ -16,7 +16,6 @@ use Magento\Cms\Api\Data\PageInterfaceFactory;
 use Magento\Cms\Api\PageRepositoryInterface;
 use Magento\Framework\Acl\Builder as AclBuilder;
 use Magento\Framework\Api\SearchCriteriaBuilder;
-use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Registry;
@@ -132,10 +131,8 @@ class CmsPageTool extends AbstractContentTool
                 'delete' => $this->deletePage($arguments),
                 default  => $this->error(sprintf('Unknown action "%s".', $action)),
             };
-        } catch (NoSuchEntityException $e) {
-            return $this->error($e->getMessage());
         } catch (\Throwable $e) {
-            return $this->error('CMS page operation failed: ' . $e->getMessage());
+            return $this->exceptionError('CMS page operation failed', $e);
         }
     }
 

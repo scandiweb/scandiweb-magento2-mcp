@@ -14,12 +14,23 @@ namespace Scandiweb\Mcp\Controller\Adminhtml\Oauth;
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
 use Magento\Framework\App\Action\HttpPostActionInterface;
+use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\Controller\ResultInterface;
+use Scandiweb\Mcp\Service\AuthorizationRequestValidator;
+use Scandiweb\Mcp\Service\EndpointGuard;
 use Scandiweb\Mcp\Service\OAuthStorage;
+use Scandiweb\Mcp\Service\RequestLogger;
 
 /**
  * Handles the admin's Approve/Deny decision: on approve, issues a one-time
- * authorization code and redirects back to the client's redirect_uri.
+ * authorization code and sends the browser back to the client's redirect_uri. The
+ * request is validated again with the same rules as the consent screen, and the
+ * POST is protected by the admin form key.
+ *
+ * The browser is sent on by a page that navigates, not by a 302: Magento's admin
+ * Content Security Policy has "form-action 'self'", and in restrict mode Chromium
+ * applies that to a redirect answering a form post, so a 302 to the client would
+ * be blocked and Authorize would appear to do nothing.
  */
 class AuthorizePost extends Action implements HttpPostActionInterface
 {
@@ -27,38 +38,88 @@ class AuthorizePost extends Action implements HttpPostActionInterface
 
     public function __construct(
         Context $context,
-        private OAuthStorage $storage
+        private RawFactory $rawFactory,
+        private OAuthStorage $storage,
+        private EndpointGuard $guard,
+        private AuthorizationRequestValidator $requestValidator,
+        private RequestLogger $requestLogger
     ) {
         parent::__construct($context);
     }
 
     public function execute(): ResultInterface
     {
-        $p        = $this->getRequest()->getParams();
-        $redirect = (string)($p['redirect_uri'] ?? '');
-        $state    = (string)($p['state'] ?? '');
-        $redirectResult = $this->resultRedirectFactory->create();
-
-        $client = $this->storage->getClient((string)($p['client_id'] ?? ''));
-        if ($client === null || !in_array($redirect, $client['redirect_uris'], true)) {
-            return $redirectResult->setPath('*/*/'); // invalid — do not bounce to an unverified URI
+        $status = $this->guard->check();
+        if ($status !== null) {
+            return $this->rawFactory->create()->setHttpResponseCode($status)->setContents(
+                $status === EndpointGuard::STATUS_DISABLED ? 'Not found.' : 'Access denied.'
+            );
         }
 
+        $request = $this->requestValidator->validate($this->getRequest()->getParams());
+        if ($request['error'] !== null) {
+            // Invalid: answer here, never bounce to a redirect_uri that did not validate.
+            return $this->rawFactory->create()->setHttpResponseCode(400)->setContents(
+                '<p style="font-family:sans-serif;margin:40px">'
+                . htmlspecialchars($request['error'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>'
+            );
+        }
+
+        $params     = $request['params'];
+        // The stored id, not the submitted one: MySQL matches it case-insensitively.
+        $clientId   = (string)$request['client']['client_id'];
+        $adminId    = (int)$this->_auth->getUser()->getId();
+        $logContext = [
+            'admin_id'  => $adminId,
+            'client_id' => $clientId,
+            'redirect'  => $params['redirect_uri'],
+            'ip'        => $this->guard->getClientIp(),
+        ];
+
         if (!$this->getRequest()->getParam('approve')) {
-            return $redirectResult->setUrl($this->appendParams($redirect, ['error' => 'access_denied', 'state' => $state]));
+            $this->requestLogger->logOAuth('consent_denied', $logContext);
+
+            return $this->sendTo($this->appendParams(
+                $params['redirect_uri'],
+                ['error' => 'access_denied', 'state' => $params['state']]
+            ));
         }
 
         $code = $this->storage->createAuthCode([
-            'client_id'             => (string)$p['client_id'],
-            'admin_id'              => (int)$this->_auth->getUser()->getId(),
-            'redirect_uri'          => $redirect,
-            'scope'                 => $p['scope'] ?? null,
-            'code_challenge'        => $p['code_challenge'] ?? null,
-            'code_challenge_method' => $p['code_challenge_method'] ?? null,
-            'resource'              => $p['resource'] ?? null,
+            'client_id'             => $clientId,
+            'admin_id'              => $adminId,
+            'redirect_uri'          => $params['redirect_uri'],
+            'scope'                 => $params['scope'] !== '' ? $params['scope'] : null,
+            'code_challenge'        => $params['code_challenge'],
+            'code_challenge_method' => $params['code_challenge_method'],
+            'resource'              => $params['resource'] !== '' ? $params['resource'] : null,
         ]);
+        $this->storage->markClientAuthorized($clientId);
+        $this->requestLogger->logOAuth('consent_approved', $logContext);
 
-        return $redirectResult->setUrl($this->appendParams($redirect, ['code' => $code, 'state' => $state]));
+        return $this->sendTo($this->appendParams(
+            $params['redirect_uri'],
+            ['code' => $code, 'state' => $params['state']]
+        ));
+    }
+
+    /**
+     * A page that takes the browser to $url, which is always a validated
+     * redirect_uri plus url-encoded parameters.
+     */
+    private function sendTo(string $url): ResultInterface
+    {
+        $href   = htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $result = $this->rawFactory->create();
+        $result->setHeader('Cache-Control', 'no-store', true);
+        $result->setHeader('Referrer-Policy', 'no-referrer', true);
+
+        return $result->setContents(
+            '<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+            . '<meta http-equiv="refresh" content="0;url=' . $href . '"><title>Returning to the application</title></head>'
+            . '<body><p style="font-family:sans-serif;margin:40px">Returning to the application&hellip; '
+            . '<a href="' . $href . '">Continue</a> if nothing happens.</p></body></html>'
+        );
     }
 
     /**
