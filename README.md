@@ -1,0 +1,194 @@
+# Scandiweb AI Connector for Magento
+
+**Quick setup in 5 steps: [docs/SETUP.md](docs/SETUP.md).**
+
+Connects AI assistants (Claude, ChatGPT and other MCP clients) to a Magento 2 / Adobe Commerce store.
+The AI works **as the admin who connected**, with that admin's role.
+
+- **Reads** run immediately.
+- **Changes** are only proposed. A person approves them in Magento admin or in the chat, and then they are applied.
+- **Every call is logged.**
+
+- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.0.0
+- Requirements:
+  - Magento Open Source / Adobe Commerce 2.4.x. Tested on 2.4.7-p10 (B2B, PHP 8.2) and 2.4.9 (PHP 8.5).
+  - PHP 8.1+.
+- MCP: Streamable HTTP (JSON responses), protocol 2025-11-25 / 2025-06-18 / 2025-03-26. OAuth 2.1 with PKCE.
+
+## How it works
+
+```
+AI client ──OAuth (admin login + consent)──▶ /rest/V1/mcp  (Magento webapi_rest area)
+                                               │ token → admin user → Magento ACL of that role
+                                               ├─ read tools ───────────────▶ result (PII masked by role)
+                                               └─ change tools ─▶ proposal ─▶ approve (admin / chat) ─▶ apply
+                                                                                 conflict check, undo, audit
+```
+
+- **The endpoint runs inside Magento's REST area.** So Magento's own permission plugins apply, e.g. "Edit Product Design".
+- **Tokens are ours.** They are random and stored as SHA-256 hashes, with a 1-hour access token and a rotating 30-day refresh. They work only on `/rest/V1/mcp`, never as Magento API tokens.
+- **Checks on each tool call, in this order:**
+  1. scope (`mcp:read` / `mcp:write`)
+  2. *Use the AI connector* permission
+  3. the tool's Magento ACL
+  4. write gate
+  5. argument schema
+  6. rate limit (60/min per token)
+  7. audit
+
+## Install
+
+```bash
+composer require scandiweb/module-mcp          # or copy to app/code/Scandiweb/Mcp
+bin/magento module:enable Scandiweb_Mcp
+bin/magento setup:upgrade
+bin/magento setup:di:compile                    # production mode
+bin/magento cache:flush
+```
+
+After install the module is **off**, writes are **off** and the rate limit is **on**.
+
+### From the private GitHub repository
+
+The package is distributed from a private GitHub repository (name to be set when it is created). In the store's `composer.json`:
+
+```bash
+composer config repositories.scandiweb-mcp vcs git@github.com:<org>/<repo>.git
+composer config --auth github-oauth.github.com <read-only token>    # or a deploy key for SSH
+composer require scandiweb/module-mcp:^2.0
+```
+
+Releases are git tags (`v2.0.0`, `v2.0.1` …), so `composer update scandiweb/module-mcp` picks up fixes. Settings, clients and tokens live in the store's database and are kept across updates.
+
+### Web server: `/.well-known`
+
+AI clients discover the login through these two URLs:
+- `https://<store>/.well-known/oauth-protected-resource`
+- `https://<store>/.well-known/oauth-authorization-server`
+
+Magento's stock `nginx.conf.sample` passes them to Magento. Some setups serve `/.well-known/` as static files only: Create Magento App, and many hosts that do this for SSL certificates. On those, add this rule **before** the existing `/.well-known/` block:
+
+```nginx
+location ~ ^/\.well-known/(oauth-authorization-server|oauth-protected-resource|openid-configuration) {
+    rewrite ^ /index.php last;
+}
+```
+
+Check: `curl https://<store>/.well-known/oauth-protected-resource` returns JSON.
+
+Claude connects from Anthropic's cloud, so the store needs a public HTTPS address on port 443.
+
+## Set up
+
+1. **Stores → Configuration → Services → Scandiweb AI Connector for Magento → Connector endpoint → Accept AI connections = Yes.**
+2. **Admin roles** (System → User Roles → Role Resources → *Scandiweb AI Connector for Magento*):
+
+   | Resource | Allows |
+   |---|---|
+   | Use the AI connector | connecting and using tools at all |
+   | See unmasked customer data through AI | real emails, names, phones, addresses (otherwise masked) |
+   | Review and approve AI-proposed changes | the *AI proposed changes* screen |
+   | Approve own AI-proposed changes in chat | `change_apply` (only if chat approval is switched on) |
+   | Manage AI clients and tokens | the *AI clients and tokens* screen |
+   | View AI audit log | the *AI requests not supported yet* screen |
+
+   Each tool also needs the normal Magento permission for its area, e.g. *Catalog → Products* or *Sales → Orders → View*.
+
+   **Adobe Commerce role scopes:** roles limited to some websites work: they see and change only their own websites and store views. Tools that cannot be limited (store health, REST bridge, Hyvä CMS, Snowdog menus) are hidden for them with the reason.
+3. **Register the AI client** (System → Other Settings → **AI clients and tokens**):
+   - Claude: redirect URI `https://claude.ai/api/mcp/auth_callback`
+   - Claude Code: `http://localhost:<port>/callback`, used with `claude mcp add --transport http --client-id <id> --callback-port <port> …`
+
+   or with the CLI:
+
+   ```bash
+   bin/magento scandiweb:mcp:client:create --name=Claude --redirect-uri=https://claude.ai/api/mcp/auth_callback --scope=mcp:read
+   bin/magento scandiweb:mcp:client:list
+   bin/magento scandiweb:mcp:client:scopes <client_id> mcp:read mcp:write
+   bin/magento scandiweb:mcp:client:revoke <client_id>
+   ```
+
+   Optional: **CIMD** (Security → *Allow AI clients that sign in with a metadata URL*) lets Claude or ChatGPT use their default sign-in without a registered client. It is off by default, because it makes consent-phishing links easier. Client documents are fetched only from the allowed hosts, over https.
+4. **Connect from the AI client.**
+   - Use the MCP URL `https://<store>/rest/V1/mcp`.
+   - In Claude: *Customize → Connectors → Add custom connector* → URL → *Sign-in method: OAuth → Your own OAuth client* → client ID. On Team/Enterprise only an Owner can add a custom connector.
+   - The browser opens the Magento admin login and then the consent screen. The consent screen shows the client name, **the host the access goes to**, the scopes and the admin's role.
+
+## Tools
+
+Read tools (R) run immediately. Change tools (W) need scope `mcp:write` and *Let the AI propose store changes*, and they only create proposals.
+
+| Tool | | What it does |
+|---|---|---|
+| `store_info` | R | websites, store views, currencies, Magento version |
+| `catalog_product_search` / `_get` / `_stats` | R | find products, details (prices with currency and price scope, stock, attributes), counts by status/type/visibility |
+| `catalog_category_tree` | R | category tree |
+| `catalog_category_get` | R | up to 50 categories with SEO texts, All Store Views and per store view (own value or "use default"), Page Builder flag and plain text |
+| `sales_order_search` / `_get` / `_stats` | R | orders; counts and revenue by status/day/month/store, one currency per row |
+| `customer_search` / `_get` | R | customers, masked unless the role has the PII permission |
+| `cms_page_list` / `_get`, `cms_block_list` / `_get` | R | CMS content |
+| `config_get` | R | Stores → Configuration values by path or section; secrets never shown |
+| `api_routes_search`, `api_get` | R | REST bridge: find and call any allowed GET route |
+| `change_list` | R | my proposed changes and their status |
+| `request_capability` | R | records something users asked for that no tool can do |
+| `catalog_product_update` | W | propose: name, prices, special price and dates, enabled, descriptions, meta, plus configured extra attributes |
+| `catalog_category_bulk_update` | W | propose category texts and meta for up to 200 category × store view rows; one approval, one Revert; HTML and Page Builder warnings |
+| `cms_page_update`, `cms_block_update` | W | propose CMS changes |
+| `config_update` | W | propose configuration changes, one per setting and scope |
+| `api_propose` | W | REST bridge: propose any allowed POST/PUT/DELETE call |
+| `change_apply` | W | approve or reject my proposal in chat (only if enabled) |
+
+Tool annotations (`readOnlyHint`, `destructiveHint`) are set. MCP clients use them to ask the person before running a destructive tool.
+
+## Changes and approval
+
+- **A proposal stores the exact before/after.** Nothing changes until approval.
+- **Approve in admin:** System → Other Settings → **AI proposed changes**, or the review link the AI shows. The page has Approve / Reject, and **Revert** for applied changes.
+- **Approve in chat:** Configuration → *Approving AI changes* → *Allow approving in chat*.
+  - Only the admin who proposed the change can approve it, through the same connection.
+  - It relies on the AI client asking the person before it runs `change_apply`; the server cannot prove a human clicked.
+  - For certainty keep it off.
+- **Conflict check:** before applying, the store checks that nobody changed the same fields since the proposal. Revert checks that nobody changed them after the apply.
+- **What can be changed with field-level undo:**
+  - product fields (store-view scope; price per website when price scope is website);
+  - extra product attributes listed in *Additional product attributes*. Allowed types: text, textarea, price, weight, yes/no, dropdown, date. System, design, URL, media and tax attributes are always refused;
+  - CMS pages and blocks;
+  - configuration settings: simple fields only, no secrets, never the sections `scandiweb_mcp`, `admin`, `web`, `dev`, `system`, `oauth`, `webapi`, `twofactorauth`, `crontab`.
+- **REST bridge** (*REST bridge* group, off by default):
+  - Any REST route of any installed module, if the store allows it in *Allowed routes* (e.g. `GET *`, `POST /V1/salesRules`).
+  - It runs as the approving admin, with the route's own ACL.
+  - Writes are proposals with **no automatic undo**: reverse them with another call.
+  - Magento's own rules still apply. Example: `POST /V1/coupons` adds a coupon with your own code, but on a rule with auto generation the coupon needs `type: 1`, and the usage limits always come from the rule, not from the coupon body.
+  - Integration and token, admin user, 2FA, customer-own, guest, bulk/async and event/webhook routes are always blocked.
+
+## Usage reporting (optional)
+
+*Usage reporting to scandiweb*, off by default. Every 15 minutes the store sends to the collector URL:
+- counts of tool calls by tool, status and duration;
+- error types;
+- *not supported yet* requests;
+- module and Magento versions.
+
+It never sends tool arguments, results or customer data. Requests are HMAC-signed with the store key. The reply may carry a **signed policy** from scandiweb (`disabled` → the endpoint returns 503, `read_only` → no proposals or approvals). An unsigned or wrongly signed policy is ignored.
+
+Run manually: `bin/magento scandiweb:mcp:telemetry:send`.
+
+## Audit and data
+
+- `scandiweb_mcp_audit`: every tool call (admin, client, tool, status, duration, PII-redacted arguments). Kept 90 days by default (cron `scandiweb_mcp_purge`).
+- `scandiweb_mcp_change`: proposals with before/after, decision, result.
+- `scandiweb_mcp_capability_request`: *not supported yet* requests (PII-redacted).
+- Errors with details go to `var/log/scandiweb_mcp.log`. Clients only see `Internal error (ref …)`.
+
+## Security notes
+
+- Defaults: module off, writes off, chat approval off, REST bridge off, CIMD off, telemetry off.
+- MCP tokens are rejected by Magento's REST, GraphQL and SOAP APIs; they work only on `/rest/V1/mcp`.
+- A foreign browser `Origin` is rejected (403). Tokens in the URL are ignored.
+- The consent screen needs an admin login. Its approve POST is protected by the admin form key.
+- Before enabling writes on a client store, have a senior developer review the configuration and the allowed routes.
+
+## Development
+
+- Unit tests: `MAGENTO_ROOT=/path/to/magento /path/to/magento/vendor/bin/phpunit -c phpunit.xml.dist`.
+- `bin/stdio-bridge.php`: lets a stdio-only MCP host (a Claude Desktop config file) use the HTTP endpoint with a stored token.

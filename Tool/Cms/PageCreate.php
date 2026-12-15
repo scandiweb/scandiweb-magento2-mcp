@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+
+namespace Scandiweb\Mcp\Tool\Cms;
+
+class PageCreate extends AbstractCreate
+{
+    public function toolName(): string
+    {
+        return 'cms_page_create';
+    }
+
+    public function toolTitle(): string
+    {
+        return 'Propose a new CMS page';
+    }
+
+    public function aiGuidance(): string
+    {
+        return 'Proposes a new CMS page: identifier (its URL key), title, HTML content, store views, enabled, heading and meta. '
+            . 'Scripts, iframes, forms and inline event handlers in the content are flagged to the approver. Nothing is created until a '
+            . 'human approves; Revert deletes the page again while nobody changed it. Check cms_page_list first to avoid duplicates.';
+    }
+
+    public function argumentsSchema(): array
+    {
+        return [
+            'type' => 'object',
+            'properties' => $this->commonProperties() + [
+                'content_heading' => ['type' => 'string', 'maxLength' => 255],
+                'meta_title' => ['type' => 'string', 'maxLength' => 255],
+                'meta_keywords' => ['type' => 'string', 'maxLength' => 2000],
+                'meta_description' => ['type' => 'string', 'maxLength' => 2000],
+                'reason' => self::reasonProperty(),
+            ],
+            'required' => ['identifier', 'title'],
+            'additionalProperties' => false,
+        ];
+    }
+}

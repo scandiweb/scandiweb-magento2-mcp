@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MAGENTO_ROOT points at a Magento install -->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         bootstrap="Test/Unit/bootstrap.php"
+         colors="false" beStrictAboutOutputDuringTests="true" cacheResult="false">
+    <testsuites>
+        <testsuite name="Scandiweb_Mcp">
+            <directory>Test/Unit</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

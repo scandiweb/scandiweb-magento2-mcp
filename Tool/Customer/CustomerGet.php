@@ -1,0 +1,92 @@
+<?php
+declare(strict_types=1);
+
+namespace Scandiweb\Mcp\Tool\Customer;
+
+use Magento\Customer\Api\CustomerRepositoryInterface;
+use Magento\Framework\Exception\NoSuchEntityException;
+use Scandiweb\Mcp\Api\Data\ToolOutcome;
+use Scandiweb\Mcp\Api\RoleScopedToolInterface;
+use Scandiweb\Mcp\Model\Acl\AdminScope;
+use Scandiweb\Mcp\Model\Tool\PiiMasker;
+
+class CustomerGet implements RoleScopedToolInterface
+{
+    public function __construct(
+        private readonly CustomerRepositoryInterface $customerRepository,
+        private readonly PiiMasker $pii,
+        private readonly AdminScope $adminScope
+    ) {
+    }
+
+    public function toolName(): string
+    {
+        return 'customer_get';
+    }
+
+    public function toolTitle(): string
+    {
+        return 'Get customer details';
+    }
+
+    public function aiGuidance(): string
+    {
+        return 'One customer account by id: group, website, dates and addresses. Personal data is masked unless the admin role may see it.';
+    }
+
+    public function argumentsSchema(): array
+    {
+        return [
+            'type' => 'object',
+            'properties' => ['customer_id' => ['type' => 'integer', 'minimum' => 1]],
+            'required' => ['customer_id'],
+            'additionalProperties' => false,
+        ];
+    }
+
+    public function requiredPermission(): string
+    {
+        return 'Magento_Customer::manage';
+    }
+
+    public function isWrite(): bool
+    {
+        return false;
+    }
+
+    public function invoke(array $arguments): ToolOutcome
+    {
+        try {
+            $customer = $this->customerRepository->getById($arguments['customer_id']);
+        } catch (NoSuchEntityException) {
+            return ToolOutcome::fail(sprintf('No customer with id %d.', $arguments['customer_id']));
+        }
+        if (!$this->adminScope->current()->hasWebsite((int)$customer->getWebsiteId())) {
+            return ToolOutcome::fail(sprintf('No customer with id %d in the websites your admin role may access.', $arguments['customer_id']));
+        }
+        $addresses = [];
+        foreach ((array)$customer->getAddresses() as $address) {
+            $addresses[] = $this->pii->address([
+                'name' => trim($address->getFirstname() . ' ' . $address->getLastname()),
+                'company' => $address->getCompany(),
+                'street' => $address->getStreet(),
+                'city' => $address->getCity(),
+                'region' => $address->getRegion()?->getRegion(),
+                'postcode' => $address->getPostcode(),
+                'country_id' => $address->getCountryId(),
+                'telephone' => $address->getTelephone(),
+            ]) + ['default_billing' => (bool)$address->isDefaultBilling(), 'default_shipping' => (bool)$address->isDefaultShipping()];
+        }
+        return ToolOutcome::ok([
+            'id' => (int)$customer->getId(),
+            'email' => $this->pii->email($customer->getEmail()),
+            'name' => $this->pii->name(trim($customer->getFirstname() . ' ' . $customer->getLastname())),
+            'group_id' => (int)$customer->getGroupId(),
+            'website_id' => (int)$customer->getWebsiteId(),
+            'store_id' => (int)$customer->getStoreId(),
+            'created_at' => $customer->getCreatedAt(),
+            'updated_at' => $customer->getUpdatedAt(),
+            'addresses' => $addresses,
+        ]);
+    }
+}

@@ -1,0 +1,98 @@
+<?php
+declare(strict_types=1);
+
+namespace Scandiweb\Mcp\Model\Tool;
+
+use Magento\Framework\AuthorizationInterface;
+
+/**
+ * Customer data leaves the store only masked, unless the admin role explicitly has Scandiweb_Mcp::pii.
+ */
+class PiiMasker
+{
+    public const RESOURCE = 'Scandiweb_Mcp::pii';
+    private ?bool $allowed = null;
+
+    public function __construct(private readonly AuthorizationInterface $authorization)
+    {
+    }
+
+    public function canSeePii(): bool
+    {
+        return $this->allowed ??= $this->authorization->isAllowed(self::RESOURCE);
+    }
+
+    public function email(?string $email): ?string
+    {
+        if ($email === null || $email === '' || $this->canSeePii()) {
+            return $email;
+        }
+        [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
+        return mb_substr($local, 0, 1) . '***@' . ($domain !== '' ? mb_substr($domain, 0, 1) . '***' . strrchr($domain, '.') : '***');
+    }
+
+    public function name(?string $name): ?string
+    {
+        if ($name === null || $name === '' || $this->canSeePii()) {
+            return $name;
+        }
+        return implode(' ', array_map(fn($p) => mb_substr($p, 0, 1) . '.', preg_split('/\s+/', trim($name)) ?: []));
+    }
+
+    public function phone(?string $phone): ?string
+    {
+        if ($phone === null || $phone === '' || $this->canSeePii()) {
+            return $phone;
+        }
+        $digits = preg_replace('/\D/', '', $phone);
+        return '***' . substr((string)$digits, -2);
+    }
+
+    /**
+     * Free text from the store (log lines, cron messages): secrets are always removed, e-mails are masked
+     * unless the role may see PII.
+     */
+    public function text(string $text): string
+    {
+        $text = (string)preg_replace([
+            '#\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@#i',
+            '/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]{8,}/i',
+            '/((?:pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|auth(?:orization)?|signature|session[_-]?id|cvv2?|cvc|card[_-]?number|cc[_-]?number)[\w-]*["\'\]]?\s*(?:=>|[:=])\s*["\']?)(?!\[redacted)([^"\'\s,;&}\])]+)/i',
+            '/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/',
+            '/\b(?:(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|ATATT[A-Za-z0-9_=-]{20,}|smcp_[A-Za-z0-9_-]{10,}|xox[abpr]-[A-Za-z0-9-]{10,})/',
+        ], ['$1[redacted]@', '$1 [redacted]', '$1[redacted]', '[redacted-token]', '[redacted-token]'], $text);
+        $text = (string)preg_replace_callback('/(?<![\w.-])\d(?:[ -]?\d){12,18}(?![\w-])/', static function (array $m): string {
+            return self::luhn(preg_replace('/\D/', '', $m[0])) ? '[card]' : $m[0];
+        }, $text);
+        if (!$this->canSeePii()) {
+            $text = (string)preg_replace_callback('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', fn(array $m) => (string)$this->email($m[0]), $text);
+        }
+        return $text;
+    }
+
+    private static function luhn(string $digits): bool
+    {
+        $sum = 0;
+        foreach (array_reverse(str_split($digits)) as $i => $d) {
+            $d = (int)$d * ($i % 2 ? 2 : 1);
+            $sum += $d > 9 ? $d - 9 : $d;
+        }
+        return $sum % 10 === 0;
+    }
+
+    /**
+     * Address: keep city and country (useful for analytics), hide the rest.
+     */
+    public function address(array $address): array
+    {
+        if ($this->canSeePii()) {
+            return $address;
+        }
+        return [
+            'city' => $address['city'] ?? null,
+            'region' => $address['region'] ?? null,
+            'country_id' => $address['country_id'] ?? null,
+            'masked' => true,
+        ];
+    }
+}

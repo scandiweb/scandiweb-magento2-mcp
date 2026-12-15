@@ -1,0 +1,116 @@
+<?php
+declare(strict_types=1);
+
+namespace Scandiweb\Mcp\Tool\Api;
+
+use Scandiweb\Mcp\Api\Data\ToolOutcome;
+use Scandiweb\Mcp\Api\OptionalToolInterface;
+use Scandiweb\Mcp\Model\Api\RouteCatalog;
+use Scandiweb\Mcp\Model\Api\RouteExecutor;
+use Scandiweb\Mcp\Model\Api\RoutePolicy;
+use Scandiweb\Mcp\Model\Change\ChangeService;
+use Scandiweb\Mcp\Model\Config;
+use Scandiweb\Mcp\Model\Token\McpTokenUserContext;
+
+/**
+ * Proposes a write REST call. Nothing runs until an admin approves it.
+ */
+class ApiPropose implements OptionalToolInterface
+{
+    public function __construct(
+        private readonly RouteCatalog $catalog,
+        private readonly RoutePolicy $policy,
+        private readonly RouteExecutor $executor,
+        private readonly ChangeService $changes,
+        private readonly McpTokenUserContext $userContext,
+        private readonly Config $config
+    ) {
+    }
+
+    public function toolName(): string
+    {
+        return 'api_propose';
+    }
+
+    public function toolTitle(): string
+    {
+        return 'Propose a change through any Magento REST route';
+    }
+
+    public function aiGuidance(): string
+    {
+        return 'Proposes a POST/PUT/DELETE call to a Magento REST route (e.g. POST /V1/salesRules to create a cart price rule, '
+            . 'POST /V1/coupons/generate). The body is the JSON the REST API expects, keyed by service parameter names (see api_routes_search). '
+            . 'Nothing runs until an admin approves it; API calls have no automatic undo. Prefer the dedicated tools (catalog_product_update, cms_*_update) when they fit.';
+    }
+
+    public function argumentsSchema(): array
+    {
+        return [
+            'type' => 'object',
+            'properties' => [
+                'method' => ['type' => 'string', 'enum' => ['POST', 'PUT', 'DELETE']],
+                'path' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 500],
+                'body' => ['type' => 'object', 'description' => 'Request body keyed by service parameter names, e.g. {"rule":{...}}.'],
+                'summary' => ['type' => 'string', 'maxLength' => 255, 'description' => 'Plain-language summary for the approving admin, e.g. "Create cart rule: 10% off with code WINTER10".'],
+                'reason' => ['type' => 'string', 'maxLength' => 2000],
+            ],
+            'required' => ['method', 'path', 'summary'],
+            'additionalProperties' => false,
+        ];
+    }
+
+    public function requiredPermission(): string
+    {
+        return 'Scandiweb_Mcp::use';
+    }
+
+    public function isOffered(): bool
+    {
+        return $this->config->isApiBridgeEnabled();
+    }
+
+    public function notOfferedReason(): string
+    {
+        return 'The REST bridge is switched off on this store.';
+    }
+
+    public function isWrite(): bool
+    {
+        return true;
+    }
+
+    public function invoke(array $arguments): ToolOutcome
+    {
+        $match = $this->catalog->match($arguments['method'], $arguments['path']);
+        if ($match === null) {
+            return ToolOutcome::fail(sprintf('No %s route matches %s. Use api_routes_search.', $arguments['method'], $arguments['path']));
+        }
+        if ($reason = $this->policy->denialReason($match['route'])) {
+            return ToolOutcome::fail($reason);
+        }
+        $route = $match['route'];
+        try {
+            $this->executor->validate($route, $match['path_params'], (array)($arguments['body'] ?? []));
+        } catch (\Magento\Framework\Exception\LocalizedException $e) {
+            return ToolOutcome::fail('The request body is not valid for ' . $route['method'] . ' ' . $route['url'] . ': ' . $e->getMessage() . ' Nothing was proposed.');
+        }
+        $change = $this->changes->proposeAction(
+            (array)$this->userContext->getIdentity(),
+            $this->toolName(),
+            'api_call',
+            $route['method'] . ' ' . $arguments['path'],
+            $arguments['summary'] . ' — ' . $route['method'] . ' ' . $route['url'],
+            [
+                'method' => $route['method'],
+                'path' => $arguments['path'],
+                'body' => (string)json_encode($arguments['body'] ?? new \stdClass(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ],
+            $arguments['reason'] ?? null
+        );
+        $how = $this->config->isChatApprovalEnabled()
+            ? 'Show the user the summary and body. If the user explicitly confirms, call change_apply with this change_id; or approve via review_url in Magento admin.'
+            : 'Show the user the summary and the review_url. An admin must approve it in Magento admin.';
+        return ToolOutcome::ok(['applied' => false, 'next_step' => $how] + $change);
+    }
+}

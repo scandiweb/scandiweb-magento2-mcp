@@ -1,0 +1,24 @@
+<?php
+declare(strict_types=1);
+
+namespace Scandiweb\Mcp\Test\Unit\Model\Server;
+
+use PHPUnit\Framework\TestCase;
+use Scandiweb\Mcp\Model\Config;
+use Scandiweb\Mcp\Model\Server\OriginGuard;
+
+class OriginGuardTest extends TestCase
+{
+    public function testRules(): void
+    {
+        $config = $this->createMock(Config::class);
+        $config->method('getBrowserOrigins')->willReturn(['https://claude.ai']);
+        $guard = new OriginGuard($config);
+
+        $this->assertTrue($guard->permits(null), 'desktop/server clients send no Origin');
+        $this->assertTrue($guard->permits('https://claude.ai'));
+        $this->assertTrue($guard->permits('https://claude.ai/'));
+        $this->assertFalse($guard->permits('https://evil.test'));
+        $this->assertFalse($guard->permits('https://claude.ai.evil.test'));
+    }
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
+    <menu>
+        <add id="Scandiweb_Mcp::changes_menu" title="AI proposed changes" translate="title" module="Scandiweb_Mcp"
+             sortOrder="900" parent="Magento_Backend::system_other_settings" action="scandiweb_mcp/change/index"
+             resource="Scandiweb_Mcp::changes"/>
+        <add id="Scandiweb_Mcp::clients_menu" title="AI clients and tokens" translate="title" module="Scandiweb_Mcp"
+             sortOrder="901" parent="Magento_Backend::system_other_settings" action="scandiweb_mcp/client/index"
+             resource="Scandiweb_Mcp::clients"/>
+        <add id="Scandiweb_Mcp::capability_menu" title="AI requests not supported yet" translate="title" module="Scandiweb_Mcp"
+             sortOrder="902" parent="Magento_Backend::system_other_settings" action="scandiweb_mcp/capability/index"
+             resource="Scandiweb_Mcp::call_log"/>
+    </menu>
+</config>

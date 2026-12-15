@@ -1,0 +1,87 @@
+# Set up the Scandiweb AI Connector for Magento
+
+Connect Claude (or another MCP client) to your Magento store in about 10 minutes.
+
+**You need:**
+- Magento Open Source or Adobe Commerce 2.4.6 – 2.4.9, PHP 8.1 or newer. Other 2.4 versions from 2.4.4 work but show an "untested version" notice.
+- The store on a public **https** address. Claude connects from the internet.
+- A Magento admin user who may change configuration and user roles.
+
+---
+
+## 1. Install the module
+
+```bash
+composer require scandiweb/module-mcp
+bin/magento module:enable Scandiweb_Mcp
+bin/magento setup:upgrade
+bin/magento setup:di:compile        # production mode only
+bin/magento cache:flush
+```
+
+When it is installed, the connector is **off** and the AI **cannot change anything** until you switch it on.
+
+## 2. Switch it on
+
+In the admin, go to **Stores → Configuration → Services → Scandiweb AI Connector for Magento**.
+
+- **Connector endpoint → Accept AI connections = Yes**
+- Optional: **Let the AI propose store changes = Yes**. The AI then proposes changes, and a person approves each one in the admin before it is applied. Leave it on **No** for read-only access.
+
+Save.
+
+## 3. Give your admin role access
+
+**System → Permissions → User Roles →** your role **→ Role Resources → Scandiweb AI Connector for Magento**:
+
+| Tick | When |
+|---|---|
+| **Use the AI connector** | Always: without it the role cannot connect |
+| **Review and approve AI-proposed changes** | If this role approves the AI's changes |
+| **See unmasked customer data through AI** | Only if the AI may see real customer names, emails and phones. Otherwise they are masked |
+| **Manage AI clients and tokens** | For the person who does step 4 |
+
+The AI can only do what the role can already do in Magento. For example, it sees orders only if the role has *Sales → Orders*.
+
+## 4. Register Claude as a client
+
+**System → Other Settings → AI clients and tokens → Add a client:**
+
+- **Name:** `Claude`
+- **Redirect URIs:** `https://claude.ai/api/mcp/auth_callback`
+- **May request:** *read*. Tick *write* as well if you switched on proposals in step 2.
+
+Save. Copy the **Client ID** and the **MCP address** shown at the top of the page. The MCP address looks like `https://your-store.com/rest/V1/mcp`.
+
+Or from the command line:
+
+```bash
+bin/magento scandiweb:mcp:client:create --name=Claude --redirect-uri=https://claude.ai/api/mcp/auth_callback --scope=mcp:read
+```
+
+## 5. Connect from Claude
+
+1. In Claude: **Customize → Connectors → Add custom connector**. On Team and Enterprise plans only an Owner can do this.
+2. **URL:** the MCP address from step 4.
+3. **Sign-in:** OAuth, *your own OAuth client*. Paste the **Client ID**.
+4. Claude opens your Magento admin login. Log in, check that the page names the AI service you expect, and click **Allow**.
+
+Done. Ask Claude, for example: *"Give me today's store summary"* or *"Which orders need attention?"*
+
+---
+
+## Approving changes
+
+When the AI proposes a change (a price, a category text, an order action), nothing happens yet. Open **System → Other Settings → AI proposed changes**, check the before and after, and click **Approve and apply** or **Reject**. Every approved change shows a **Revert** button, except a few one-way actions such as deleting a product or creating an invoice.
+
+## If something does not work
+
+| Problem | Fix |
+|---|---|
+| Claude says it cannot reach the server | Open `https://your-store.com/.well-known/oauth-protected-resource` in a browser. It must show JSON. If it shows a 404 page, your web server serves `/.well-known/` as plain files: add the nginx rule from the README, section *Web server: `/.well-known`* |
+| "Your admin role is not allowed to use the AI connector" | Step 3: tick **Use the AI connector** |
+| The AI says a tool is "not supported in this store" | The tool needs a module your store does not have (for example Hyvä CMS or Snowdog Menu). The message names it |
+| The AI cannot change anything | Step 2: **Let the AI propose store changes = Yes**, and in step 4 tick *write* for the client |
+| Disconnect someone | **System → Other Settings → AI clients and tokens → Active connections → Revoke** |
+
+Other settings (approval in chat, REST bridge, usage reporting, throttle, audit log) are in the same configuration section and are explained in the [README](../README.md).

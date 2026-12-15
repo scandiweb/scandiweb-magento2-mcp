@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <scandiweb_mcp>
+            <endpoint>
+                <active>0</active>
+                <write_tools>0</write_tools>
+            </endpoint>
+            <security>
+                <browser_origins/>
+                <access_token_ttl>3600</access_token_ttl>
+                <refresh_token_ttl>2592000</refresh_token_ttl>
+                <cimd_enabled>0</cimd_enabled>
+                <cimd_hosts>claude.ai
+claude.com
+chatgpt.com</cimd_hosts>
+            </security>
+            <approval>
+                <chat_enabled>0</chat_enabled>
+                <extra_product_attributes/>
+                <image_hosts/>
+            </approval>
+            <api_bridge>
+                <enabled>0</enabled>
+                <allowed_routes/>
+            </api_bridge>
+            <telemetry>
+                <enabled>0</enabled>
+                <endpoint/>
+                <key backend_model="Magento\Config\Model\Config\Backend\Encrypted"/>
+            </telemetry>
+            <throttle>
+                <active>1</active>
+                <calls_per_minute>60</calls_per_minute>
+            </throttle>
+            <audit>
+                <enabled>1</enabled>
+                <keep_days>90</keep_days>
+            </audit>
+        </scandiweb_mcp>
+    </default>
+</config>

@@ -1,0 +1,143 @@
+<?xml version="1.0"?>
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="scandiweb_mcp_client" resource="default" engine="innodb" comment="MCP OAuth clients (created by admins only)">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true"/>
+        <column xsi:type="varchar" name="client_id" length="64" nullable="false"/>
+        <column xsi:type="varchar" name="name" length="255" nullable="false"/>
+        <column xsi:type="text" name="redirect_uris" nullable="false" comment="JSON array, exact match"/>
+        <column xsi:type="varchar" name="allowed_scopes" length="255" nullable="false" default="mcp:read"/>
+        <column xsi:type="int" name="created_by" unsigned="true" nullable="true" comment="admin_user.user_id"/>
+        <column xsi:type="timestamp" name="created_at" nullable="false" default="CURRENT_TIMESTAMP"/>
+        <column xsi:type="smallint" name="revoked" unsigned="true" nullable="false" default="0"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="SCANDIWEB_MCP_CLIENT_CLIENT_ID">
+            <column name="client_id"/>
+        </constraint>
+    </table>
+
+    <table name="scandiweb_mcp_auth_code" resource="default" engine="innodb" comment="MCP OAuth authorization codes (hashed)">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true"/>
+        <column xsi:type="varchar" name="code_hash" length="64" nullable="false"/>
+        <column xsi:type="varchar" name="client_id" length="64" nullable="false"/>
+        <column xsi:type="int" name="admin_user_id" unsigned="true" nullable="false"/>
+        <column xsi:type="text" name="redirect_uri" nullable="false"/>
+        <column xsi:type="varchar" name="scope" length="255" nullable="false"/>
+        <column xsi:type="varchar" name="code_challenge" length="128" nullable="false"/>
+        <column xsi:type="int" name="expires_at" unsigned="true" nullable="false"/>
+        <column xsi:type="smallint" name="used" unsigned="true" nullable="false" default="0"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="SCANDIWEB_MCP_AUTH_CODE_CODE_HASH">
+            <column name="code_hash"/>
+        </constraint>
+        <index referenceId="SCANDIWEB_MCP_AUTH_CODE_EXPIRES_AT" indexType="btree">
+            <column name="expires_at"/>
+        </index>
+    </table>
+
+    <table name="scandiweb_mcp_token" resource="default" engine="innodb" comment="MCP access and refresh tokens (hashed)">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true"/>
+        <column xsi:type="varchar" name="token_hash" length="64" nullable="false"/>
+        <column xsi:type="varchar" name="refresh_hash" length="64" nullable="true"/>
+        <column xsi:type="varchar" name="family_id" length="32" nullable="false" comment="Refresh rotation family"/>
+        <column xsi:type="varchar" name="client_id" length="64" nullable="false"/>
+        <column xsi:type="int" name="admin_user_id" unsigned="true" nullable="false"/>
+        <column xsi:type="varchar" name="scope" length="255" nullable="false"/>
+        <column xsi:type="int" name="expires_at" unsigned="true" nullable="false"/>
+        <column xsi:type="int" name="refresh_expires_at" unsigned="true" nullable="false"/>
+        <column xsi:type="smallint" name="refresh_used" unsigned="true" nullable="false" default="0"/>
+        <column xsi:type="smallint" name="revoked" unsigned="true" nullable="false" default="0"/>
+        <column xsi:type="timestamp" name="created_at" nullable="false" default="CURRENT_TIMESTAMP"/>
+        <column xsi:type="int" name="last_used_at" unsigned="true" nullable="true"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="SCANDIWEB_MCP_TOKEN_TOKEN_HASH">
+            <column name="token_hash"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="SCANDIWEB_MCP_TOKEN_REFRESH_HASH">
+            <column name="refresh_hash"/>
+        </constraint>
+        <index referenceId="SCANDIWEB_MCP_TOKEN_FAMILY_ID" indexType="btree">
+            <column name="family_id"/>
+        </index>
+        <index referenceId="SCANDIWEB_MCP_TOKEN_ADMIN_USER_ID" indexType="btree">
+            <column name="admin_user_id"/>
+        </index>
+    </table>
+
+    <table name="scandiweb_mcp_audit" resource="default" engine="innodb" comment="MCP tool call audit log">
+        <column xsi:type="bigint" name="entity_id" unsigned="true" nullable="false" identity="true"/>
+        <column xsi:type="timestamp" name="created_at" nullable="false" default="CURRENT_TIMESTAMP"/>
+        <column xsi:type="varchar" name="client_id" length="64" nullable="true"/>
+        <column xsi:type="int" name="admin_user_id" unsigned="true" nullable="true"/>
+        <column xsi:type="varchar" name="method" length="64" nullable="false"/>
+        <column xsi:type="varchar" name="tool" length="128" nullable="true"/>
+        <column xsi:type="varchar" name="status" length="16" nullable="false" comment="ok, denied, error, invalid"/>
+        <column xsi:type="int" name="duration_ms" unsigned="true" nullable="false" default="0"/>
+        <column xsi:type="text" name="arguments" nullable="true" comment="PII-redacted JSON"/>
+        <column xsi:type="text" name="error" nullable="true"/>
+        <column xsi:type="varchar" name="ip" length="45" nullable="true"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <index referenceId="SCANDIWEB_MCP_AUDIT_CREATED_AT" indexType="btree">
+            <column name="created_at"/>
+        </index>
+        <index referenceId="SCANDIWEB_MCP_AUDIT_TOOL" indexType="btree">
+            <column name="tool"/>
+        </index>
+    </table>
+
+    <table name="scandiweb_mcp_change" resource="default" engine="innodb" comment="Changes proposed by AI, applied only after human approval">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true"/>
+        <column xsi:type="varchar" name="uuid" length="32" nullable="false" comment="Unguessable id used in links"/>
+        <column xsi:type="varchar" name="client_id" length="64" nullable="false"/>
+        <column xsi:type="int" name="admin_user_id" unsigned="true" nullable="false" comment="Admin whose token proposed it"/>
+        <column xsi:type="varchar" name="tool" length="128" nullable="false"/>
+        <column xsi:type="varchar" name="target_type" length="32" nullable="false"/>
+        <column xsi:type="varchar" name="target_ref" length="255" nullable="false"/>
+        <column xsi:type="int" name="store_id" unsigned="true" nullable="true"/>
+        <column xsi:type="varchar" name="target_label" length="255" nullable="true"/>
+        <column xsi:type="mediumtext" name="before_values" nullable="false" comment="JSON (bulk changes hold up to 500 rows)"/>
+        <column xsi:type="mediumtext" name="after_values" nullable="false" comment="JSON (bulk changes hold up to 500 rows)"/>
+        <column xsi:type="text" name="reason" nullable="true"/>
+        <column xsi:type="varchar" name="status" length="16" nullable="false" default="pending" comment="pending, applied, rejected, expired, failed, reverted"/>
+        <column xsi:type="timestamp" name="created_at" nullable="false" default="CURRENT_TIMESTAMP"/>
+        <column xsi:type="int" name="expires_at" unsigned="true" nullable="false"/>
+        <column xsi:type="int" name="decided_by" unsigned="true" nullable="true"/>
+        <column xsi:type="varchar" name="decided_via" length="16" nullable="true" comment="admin or chat"/>
+        <column xsi:type="timestamp" name="decided_at" nullable="true"/>
+        <column xsi:type="text" name="error" nullable="true"/>
+        <column xsi:type="mediumtext" name="result" nullable="true" comment="JSON output of an approved API call"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="SCANDIWEB_MCP_CHANGE_UUID">
+            <column name="uuid"/>
+        </constraint>
+        <index referenceId="SCANDIWEB_MCP_CHANGE_STATUS" indexType="btree">
+            <column name="status"/>
+        </index>
+    </table>
+
+    <table name="scandiweb_mcp_capability_request" resource="default" engine="innodb" comment="Things users asked the AI that the connector cannot do yet">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true"/>
+        <column xsi:type="timestamp" name="created_at" nullable="false" default="CURRENT_TIMESTAMP"/>
+        <column xsi:type="varchar" name="client_id" length="64" nullable="true"/>
+        <column xsi:type="int" name="admin_user_id" unsigned="true" nullable="true"/>
+        <column xsi:type="varchar" name="category" length="32" nullable="false"/>
+        <column xsi:type="text" name="request" nullable="false" comment="PII-redacted"/>
+        <column xsi:type="text" name="example" nullable="true" comment="PII-redacted"/>
+        <column xsi:type="smallint" name="sent" unsigned="true" nullable="false" default="0" comment="Sent to scandiweb telemetry"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <index referenceId="SCANDIWEB_MCP_CAPABILITY_REQUEST_SENT" indexType="btree">
+            <column name="sent"/>
+        </index>
+    </table>
+</schema>

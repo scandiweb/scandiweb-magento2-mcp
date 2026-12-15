@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Cron:etc/crontab.xsd">
+    <group id="default">
+        <job name="scandiweb_mcp_purge" instance="Scandiweb\Mcp\Cron\CleanupExpired" method="execute">
+            <schedule>17 3 * * *</schedule>
+        </job>
+        <job name="scandiweb_mcp_telemetry" instance="Scandiweb\Mcp\Cron\SendTelemetry" method="execute">
+            <schedule>*/15 * * * *</schedule>
+        </job>
+    </group>
+</config>

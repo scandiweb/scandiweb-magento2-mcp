@@ -1,0 +1,99 @@
+<?php
+declare(strict_types=1);
+
+namespace Scandiweb\Mcp\Model\Api;
+
+use Magento\Framework\AuthorizationInterface;
+use Scandiweb\Mcp\Model\Config;
+
+/**
+ * Three gates for a REST route through the bridge: never on the blocklist, enabled by the store admin,
+ * and allowed by the route's own ACL for this admin's role.
+ */
+class RoutePolicy
+{
+    private const BLOCKED_URL = [
+        '#^/V1/integration/#', '#token#i', '#^/V1/tfa#', '#^/V1/mcp#', '#^/async/#', '#bulk#i',
+        '#/mine(/|$)#', '#^/V1/guest-#', '#/me(/|$)#', '#^/V1/modules#', '#password#i',
+    ];
+    private const BLOCKED_CLASS = [
+        'Magento\\Integration\\', 'Magento\\User\\', 'Magento\\TwoFactorAuth\\', 'Magento\\Webapi\\',
+        'Magento\\AdminAdobeIms', 'Magento\\LoginAsCustomer', 'Scandiweb\\Mcp\\',
+        // Event/webhook subscriptions can stream store data to an outside URL.
+        'Magento\\AdobeCommerceEventsClient', 'Magento\\AdobeCommerceWebhooks', 'Magento\\AdobeIoEventsClient',
+    ];
+
+    public function __construct(
+        private readonly AuthorizationInterface $authorization,
+        private readonly Config $config
+    ) {
+    }
+
+    public function blockedReason(array $route): ?string
+    {
+        foreach (self::BLOCKED_URL as $pattern) {
+            if (preg_match($pattern, $route['url'])) {
+                return 'This route is never available through the AI connector (security).';
+            }
+        }
+        foreach (self::BLOCKED_CLASS as $prefix) {
+            if (str_starts_with($route['class'], $prefix)) {
+                return 'This service is never available through the AI connector (security).';
+            }
+        }
+        if (in_array('self', $route['resources'], true) || $route['forced'] !== []) {
+            return 'Customer-own routes are not available to admin connections.';
+        }
+        if ($route['method'] !== 'GET' && in_array('anonymous', $route['resources'], true)) {
+            return 'Anonymous write routes (registration, guest carts) are not available.';
+        }
+        return null;
+    }
+
+    public function isEnabledInStore(array $route): bool
+    {
+        foreach ($this->config->getApiBridgeAllowedRoutes() as $rule) {
+            [$method, $pattern] = array_pad(preg_split('/\s+/', $rule, 2) ?: [], 2, '');
+            if ($pattern === '') {
+                continue;
+            }
+            if (($method === '*' || strtoupper($method) === $route['method']) && fnmatch($pattern, $route['url'])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public function aclAllowed(array $route): bool
+    {
+        foreach ($route['resources'] as $resource) {
+            if ($resource === 'anonymous') {
+                continue;
+            }
+            if (!$this->authorization->isAllowed($resource)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @return string|null why the current admin cannot use the route, or null when allowed
+     */
+    public function denialReason(array $route): ?string
+    {
+        if (!$this->config->isApiBridgeEnabled()) {
+            return 'The REST bridge is switched off on this store.';
+        }
+        if ($reason = $this->blockedReason($route)) {
+            return $reason;
+        }
+        if (!$this->isEnabledInStore($route)) {
+            return sprintf('%s %s is not enabled for the AI connector on this store (Stores → Configuration → Scandiweb AI Connector for Magento → REST bridge).', $route['method'], $route['url']);
+        }
+        if (!$this->aclAllowed($route)) {
+            return sprintf('Your admin role does not have %s.', implode(', ', $route['resources']));
+        }
+        return null;
+    }
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Acl/etc/acl.xsd">
+    <acl>
+        <resources>
+            <resource id="Magento_Backend::admin">
+                <resource id="Scandiweb_Mcp::connector" title="Scandiweb AI Connector for Magento" sortOrder="200">
+                    <resource id="Scandiweb_Mcp::clients" title="Manage AI clients and tokens" sortOrder="10"/>
+                    <resource id="Scandiweb_Mcp::call_log" title="View AI audit log" sortOrder="20"/>
+                    <resource id="Scandiweb_Mcp::use" title="Use the AI connector" sortOrder="30"/>
+                    <resource id="Scandiweb_Mcp::pii" title="See unmasked customer data through AI" sortOrder="40"/>
+                    <resource id="Scandiweb_Mcp::changes" title="Review and approve AI-proposed changes" sortOrder="50"/>
+                    <resource id="Scandiweb_Mcp::approve_in_chat" title="Approve own AI-proposed changes in chat" sortOrder="60"/>
+                    <resource id="Scandiweb_Mcp::health_logs" title="Read store logs (var/log) through AI" sortOrder="70"/>
+                </resource>
+                <resource id="Magento_Backend::stores">
+                    <resource id="Magento_Backend::stores_settings">
+                        <resource id="Magento_Config::config">
+                            <resource id="Scandiweb_Mcp::connector_settings" title="Scandiweb AI Connector for Magento settings" sortOrder="200"/>
+                        </resource>
+                    </resource>
+                </resource>
+            </resource>
+        </resources>
+    </acl>
+</config>

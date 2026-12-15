@@ -1,0 +1,41 @@
+<?php
+declare(strict_types=1);
+
+namespace Scandiweb\Mcp\Model\OAuth;
+
+use Magento\Framework\UrlInterface;
+use Magento\Store\Model\StoreManagerInterface;
+
+class Urls
+{
+    public const SCOPES = ['mcp:read', 'mcp:write'];
+
+    public function __construct(private readonly StoreManagerInterface $storeManager)
+    {
+    }
+
+    public function getIssuer(): string
+    {
+        return rtrim($this->storeManager->getDefaultStoreView()->getBaseUrl(UrlInterface::URL_TYPE_WEB), '/');
+    }
+
+    public function getResource(): string
+    {
+        return $this->getIssuer() . '/rest/V1/mcp';
+    }
+
+    public function getAuthorizationEndpoint(): string
+    {
+        return $this->getIssuer() . '/scandiweb_mcp/oauth/authorize';
+    }
+
+    public function getTokenEndpoint(): string
+    {
+        return $this->getIssuer() . '/scandiweb_mcp/oauth/token';
+    }
+
+    public function getProtectedResourceMetadataUrl(): string
+    {
+        return $this->getIssuer() . '/.well-known/oauth-protected-resource';
+    }
+}

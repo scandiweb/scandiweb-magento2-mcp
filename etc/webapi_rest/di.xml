@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="Magento\Webapi\Controller\Rest\RequestProcessorPool">
+        <arguments>
+            <argument name="requestProcessors" xsi:type="array">
+                <item name="scandiwebMcp" xsi:type="object" sortOrder="10">Scandiweb\Mcp\Model\Server\RequestProcessor</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Magento\Authorization\Model\CompositeUserContext">
+        <arguments>
+            <argument name="userContexts" xsi:type="array">
+                <item name="scandiwebMcpToken" xsi:type="array">
+                    <item name="type" xsi:type="object">Scandiweb\Mcp\Model\Token\McpTokenUserContext</item>
+                    <item name="sortOrder" xsi:type="string">5</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Magento\Framework\Webapi\Rest\Response\RendererFactory">
+        <plugin name="scandiweb_mcp_json_renderer" type="Scandiweb\Mcp\Plugin\Webapi\JsonRendererForMcp"/>
+    </type>
+    <type name="Magento\Framework\Webapi\Rest\Request">
+        <plugin name="scandiweb_mcp_lenient_body" type="Scandiweb\Mcp\Plugin\Webapi\LenientBodyForMcp" sortOrder="1"/>
+    </type>
+</config>

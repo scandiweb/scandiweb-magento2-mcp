@@ -1,0 +1,135 @@
+{
+    "scandiweb_mcp_client": {
+        "column": {
+            "entity_id": true,
+            "client_id": true,
+            "name": true,
+            "redirect_uris": true,
+            "allowed_scopes": true,
+            "created_by": true,
+            "created_at": true,
+            "revoked": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "SCANDIWEB_MCP_CLIENT_CLIENT_ID": true
+        }
+    },
+    "scandiweb_mcp_auth_code": {
+        "column": {
+            "entity_id": true,
+            "code_hash": true,
+            "client_id": true,
+            "admin_user_id": true,
+            "redirect_uri": true,
+            "scope": true,
+            "code_challenge": true,
+            "expires_at": true,
+            "used": true
+        },
+        "index": {
+            "SCANDIWEB_MCP_AUTH_CODE_EXPIRES_AT": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "SCANDIWEB_MCP_AUTH_CODE_CODE_HASH": true
+        }
+    },
+    "scandiweb_mcp_token": {
+        "column": {
+            "entity_id": true,
+            "token_hash": true,
+            "refresh_hash": true,
+            "family_id": true,
+            "client_id": true,
+            "admin_user_id": true,
+            "scope": true,
+            "expires_at": true,
+            "refresh_expires_at": true,
+            "refresh_used": true,
+            "revoked": true,
+            "created_at": true,
+            "last_used_at": true
+        },
+        "index": {
+            "SCANDIWEB_MCP_TOKEN_FAMILY_ID": true,
+            "SCANDIWEB_MCP_TOKEN_ADMIN_USER_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "SCANDIWEB_MCP_TOKEN_TOKEN_HASH": true,
+            "SCANDIWEB_MCP_TOKEN_REFRESH_HASH": true
+        }
+    },
+    "scandiweb_mcp_audit": {
+        "column": {
+            "entity_id": true,
+            "created_at": true,
+            "client_id": true,
+            "admin_user_id": true,
+            "method": true,
+            "tool": true,
+            "status": true,
+            "duration_ms": true,
+            "arguments": true,
+            "error": true,
+            "ip": true
+        },
+        "index": {
+            "SCANDIWEB_MCP_AUDIT_CREATED_AT": true,
+            "SCANDIWEB_MCP_AUDIT_TOOL": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "scandiweb_mcp_change": {
+        "column": {
+            "entity_id": true,
+            "uuid": true,
+            "client_id": true,
+            "admin_user_id": true,
+            "tool": true,
+            "target_type": true,
+            "target_ref": true,
+            "store_id": true,
+            "target_label": true,
+            "before_values": true,
+            "after_values": true,
+            "reason": true,
+            "status": true,
+            "created_at": true,
+            "expires_at": true,
+            "decided_by": true,
+            "decided_via": true,
+            "decided_at": true,
+            "error": true,
+            "result": true
+        },
+        "index": {
+            "SCANDIWEB_MCP_CHANGE_STATUS": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "SCANDIWEB_MCP_CHANGE_UUID": true
+        }
+    },
+    "scandiweb_mcp_capability_request": {
+        "column": {
+            "entity_id": true,
+            "created_at": true,
+            "client_id": true,
+            "admin_user_id": true,
+            "category": true,
+            "request": true,
+            "example": true,
+            "sent": true
+        },
+        "index": {
+            "SCANDIWEB_MCP_CAPABILITY_REQUEST_SENT": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    }
+}

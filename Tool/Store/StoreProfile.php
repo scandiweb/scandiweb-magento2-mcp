@@ -1,0 +1,97 @@
+<?php
+declare(strict_types=1);
+
+namespace Scandiweb\Mcp\Tool\Store;
+
+use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\ProductMetadataInterface;
+use Magento\Store\Model\ScopeInterface;
+use Magento\Store\Model\StoreManagerInterface;
+use Scandiweb\Mcp\Api\Data\ToolOutcome;
+use Scandiweb\Mcp\Api\RoleScopedToolInterface;
+use Scandiweb\Mcp\Model\Acl\AdminScope;
+use Scandiweb\Mcp\Model\Compat\CompatReport;
+
+class StoreProfile implements RoleScopedToolInterface
+{
+    public function __construct(
+        private readonly StoreManagerInterface $storeManager,
+        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly ProductMetadataInterface $productMetadata,
+        private readonly AdminScope $adminScope,
+        private readonly CompatReport $compat
+    ) {
+    }
+
+    public function toolName(): string
+    {
+        return 'store_info';
+    }
+
+    public function toolTitle(): string
+    {
+        return 'Store information';
+    }
+
+    public function aiGuidance(): string
+    {
+        return 'Websites, store views, base currencies, locales, the Magento version and edition, and compatibility: which optional '
+            . 'features this store has, which tools it does not offer and why, and notices (update available, untested Magento version). '
+            . 'Call this first to learn store codes and currencies; when the user asks for something you have no tool for, check compatibility.tools_not_available.';
+    }
+
+    public function argumentsSchema(): array
+    {
+        return ['type' => 'object', 'properties' => new \stdClass(), 'additionalProperties' => false];
+    }
+
+    public function requiredPermission(): string
+    {
+        return 'Magento_Backend::store';
+    }
+
+    public function isWrite(): bool
+    {
+        return false;
+    }
+
+    public function invoke(array $arguments): ToolOutcome
+    {
+        $scope = $this->adminScope->current();
+        $websites = [];
+        foreach ($this->storeManager->getWebsites() as $website) {
+            if (!$scope->hasWebsite((int)$website->getId())) {
+                continue;
+            }
+            $stores = [];
+            foreach ($this->storeManager->getStores() as $store) {
+                if ((int)$store->getWebsiteId() !== (int)$website->getId() || !$scope->hasStore((int)$store->getId())) {
+                    continue;
+                }
+                $stores[] = [
+                    'id' => (int)$store->getId(),
+                    'code' => $store->getCode(),
+                    'name' => $store->getName(),
+                    'active' => (bool)$store->getIsActive(),
+                    'locale' => $this->scopeConfig->getValue('general/locale/code', ScopeInterface::SCOPE_STORE, $store->getId()),
+                    'currency' => $store->getCurrentCurrencyCode(),
+                    'base_url' => $store->getBaseUrl(),
+                ];
+            }
+            $websites[] = [
+                'id' => (int)$website->getId(),
+                'code' => $website->getCode(),
+                'name' => $website->getName(),
+                'base_currency' => $website->getBaseCurrencyCode(),
+                'stores' => $stores,
+            ];
+        }
+        return ToolOutcome::ok([
+            'magento' => $this->productMetadata->getName() . ' ' . $this->productMetadata->getEdition() . ' ' . $this->productMetadata->getVersion(),
+            'websites' => $websites,
+            'compatibility' => $this->compat->summary(),
+        ] + ($scope->isRestricted() ? ['role_scope' => $scope->describe() + [
+            'note' => 'Your admin role is limited to these websites/store views; other websites are hidden and cannot be changed.',
+        ]] : []));
+    }
+}

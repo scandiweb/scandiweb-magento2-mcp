@@ -1,0 +1,351 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <preference for="Scandiweb\Mcp\Api\McpEndpointInterface" type="Scandiweb\Mcp\Model\Server\McpEndpoint"/>
+    <preference for="Scandiweb\Mcp\Model\Token\TokenStorageInterface" type="Scandiweb\Mcp\Model\Token\DbTokenStorage"/>
+    <type name="Magento\Framework\Console\CommandListInterface">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="scandiweb_mcp_client_create" xsi:type="object">Scandiweb\Mcp\Console\Command\ClientCreate</item>
+                <item name="scandiweb_mcp_client_list" xsi:type="object">Scandiweb\Mcp\Console\Command\ClientList</item>
+                <item name="scandiweb_mcp_client_revoke" xsi:type="object">Scandiweb\Mcp\Console\Command\ClientRevoke</item>
+                <item name="scandiweb_mcp_client_scopes" xsi:type="object">Scandiweb\Mcp\Console\Command\ClientScopes</item>
+                <item name="scandiweb_mcp_telemetry_send" xsi:type="object">Scandiweb\Mcp\Console\Command\TelemetrySend</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Scandiweb\Mcp\Model\Tool\ToolBox">
+        <arguments>
+            <argument name="toolList" xsi:type="array">
+                <item name="store_info" xsi:type="object">Scandiweb\Mcp\Tool\Store\StoreProfile</item>
+                <item name="catalog_product_search" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductSearch</item>
+                <item name="catalog_product_get" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductGet</item>
+                <item name="catalog_category_tree" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryTree</item>
+                <item name="catalog_product_stats" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductStats</item>
+                <item name="sales_order_search" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderSearch</item>
+                <item name="sales_order_get" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderGet</item>
+                <item name="sales_order_stats" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderStats</item>
+                <item name="customer_search" xsi:type="object">Scandiweb\Mcp\Tool\Customer\CustomerSearch</item>
+                <item name="customer_get" xsi:type="object">Scandiweb\Mcp\Tool\Customer\CustomerGet</item>
+                <item name="cms_page_list" xsi:type="object">Scandiweb\Mcp\Tool\Cms\PageList</item>
+                <item name="cms_page_get" xsi:type="object">Scandiweb\Mcp\Tool\Cms\PageGet</item>
+                <item name="cms_block_list" xsi:type="object">Scandiweb\Mcp\Tool\Cms\BlockList</item>
+                <item name="cms_block_get" xsi:type="object">Scandiweb\Mcp\Tool\Cms\BlockGet</item>
+                <item name="catalog_product_update" xsi:type="object">Scandiweb\Mcp\Tool\Change\ProductUpdate</item>
+                <item name="cms_page_update" xsi:type="object">Scandiweb\Mcp\Tool\Change\CmsPageUpdate</item>
+                <item name="cms_block_update" xsi:type="object">Scandiweb\Mcp\Tool\Change\CmsBlockUpdate</item>
+                <item name="change_list" xsi:type="object">Scandiweb\Mcp\Tool\Change\ChangeList</item>
+                <item name="change_apply" xsi:type="object">Scandiweb\Mcp\Tool\Change\ChangeApply</item>
+                <item name="config_get" xsi:type="object">Scandiweb\Mcp\Tool\Config\ConfigRead</item>
+                <item name="config_update" xsi:type="object">Scandiweb\Mcp\Tool\Config\ConfigUpdate</item>
+                <item name="request_capability" xsi:type="object">Scandiweb\Mcp\Tool\Feedback\RequestCapability</item>
+                <item name="api_routes_search" xsi:type="object">Scandiweb\Mcp\Tool\Api\RoutesSearch</item>
+                <item name="api_get" xsi:type="object">Scandiweb\Mcp\Tool\Api\ApiGet</item>
+                <item name="api_propose" xsi:type="object">Scandiweb\Mcp\Tool\Api\ApiPropose</item>
+                <item name="sales_orders_attention" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrdersAttention</item>
+                <item name="sales_order_investigate" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderInvestigate</item>
+                <item name="sales_order_hold" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderAction\Hold</item>
+                <item name="sales_order_unhold" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderAction\Unhold</item>
+                <item name="sales_order_cancel" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderAction\Cancel</item>
+                <item name="sales_order_comment_add" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderAction\Comment</item>
+                <item name="sales_order_email_resend" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderAction\Email</item>
+                <item name="sales_order_invoice_create" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderAction\Invoice</item>
+                <item name="sales_order_shipment_create" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderAction\Ship</item>
+                <item name="sales_shipment_track_add" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderAction\Track</item>
+                <item name="sales_order_creditmemo_create" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderAction\Creditmemo</item>
+                <item name="catalog_product_bulk_update" xsi:type="object">Scandiweb\Mcp\Tool\Change\ProductBulkUpdate</item>
+                <item name="inventory_stock_get" xsi:type="object">Scandiweb\Mcp\Tool\Inventory\StockGet</item>
+                <item name="inventory_low_stock_report" xsi:type="object">Scandiweb\Mcp\Tool\Inventory\LowStock</item>
+                <item name="inventory_stock_update" xsi:type="object">Scandiweb\Mcp\Tool\Inventory\StockUpdate</item>
+                <item name="inventory_stock_bulk_update" xsi:type="object">Scandiweb\Mcp\Tool\Inventory\StockBulkUpdate</item>
+                <item name="promo_cart_rule_search" xsi:type="object">Scandiweb\Mcp\Tool\Promo\CartRuleSearch</item>
+                <item name="promo_cart_rule_get" xsi:type="object">Scandiweb\Mcp\Tool\Promo\CartRuleGet</item>
+                <item name="promo_coupon_list" xsi:type="object">Scandiweb\Mcp\Tool\Promo\CouponList</item>
+                <item name="promo_catalog_rule_search" xsi:type="object">Scandiweb\Mcp\Tool\Promo\CatalogRuleSearch</item>
+                <item name="promo_catalog_rule_get" xsi:type="object">Scandiweb\Mcp\Tool\Promo\CatalogRuleGet</item>
+                <item name="promo_cart_rule_update" xsi:type="object">Scandiweb\Mcp\Tool\Promo\CartRuleUpdate</item>
+                <item name="promo_cart_rule_create" xsi:type="object">Scandiweb\Mcp\Tool\Promo\CartRuleCreate</item>
+                <item name="promo_coupon_generate" xsi:type="object">Scandiweb\Mcp\Tool\Promo\CouponGenerate</item>
+                <item name="promo_catalog_rule_update" xsi:type="object">Scandiweb\Mcp\Tool\Promo\CatalogRuleUpdate</item>
+                <item name="health_overview" xsi:type="object">Scandiweb\Mcp\Tool\Health\Overview</item>
+                <item name="health_cache_status" xsi:type="object">Scandiweb\Mcp\Tool\Health\CacheStatus</item>
+                <item name="health_indexer_status" xsi:type="object">Scandiweb\Mcp\Tool\Health\IndexerStatus</item>
+                <item name="health_cron_status" xsi:type="object">Scandiweb\Mcp\Tool\Health\CronStatus</item>
+                <item name="health_log_read" xsi:type="object">Scandiweb\Mcp\Tool\Health\LogRead</item>
+                <item name="health_cache_flush" xsi:type="object">Scandiweb\Mcp\Tool\Health\CacheFlushRequest</item>
+                <item name="health_reindex" xsi:type="object">Scandiweb\Mcp\Tool\Health\ReindexRequest</item>
+                <item name="report_store_overview" xsi:type="object">Scandiweb\Mcp\Tool\Report\StoreOverview</item>
+                <item name="report_period_compare" xsi:type="object">Scandiweb\Mcp\Tool\Report\PeriodCompare</item>
+                <item name="report_bestsellers" xsi:type="object">Scandiweb\Mcp\Tool\Report\Bestsellers</item>
+                <item name="report_sales_by_method" xsi:type="object">Scandiweb\Mcp\Tool\Report\SalesByMethod</item>
+                <item name="report_coupon_usage" xsi:type="object">Scandiweb\Mcp\Tool\Report\CouponUsage</item>
+                <item name="report_refunds_tax" xsi:type="object">Scandiweb\Mcp\Tool\Report\RefundsTax</item>
+                <item name="report_catalog_quality" xsi:type="object">Scandiweb\Mcp\Tool\Report\CatalogQuality</item>
+                <item name="catalog_category_create" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryCreate</item>
+                <item name="catalog_category_update" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryUpdate</item>
+                <item name="catalog_category_move" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryMove</item>
+                <item name="catalog_category_get" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryGet</item>
+                <item name="catalog_category_bulk_update" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryBulkUpdate</item>
+                <item name="cms_page_create" xsi:type="object">Scandiweb\Mcp\Tool\Cms\PageCreate</item>
+                <item name="cms_block_create" xsi:type="object">Scandiweb\Mcp\Tool\Cms\BlockCreate</item>
+                <item name="catalog_product_create" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductCreate</item>
+                <item name="catalog_product_duplicate" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductDuplicate</item>
+                <item name="catalog_product_delete" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductDelete</item>
+                <item name="catalog_product_image_add" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductImageAdd</item>
+                <item name="catalog_product_image_update" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductImageUpdate</item>
+                <item name="catalog_product_image_remove" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductImageRemove</item>
+                <item name="hyva_cms_get" xsi:type="object">Scandiweb\Mcp\Tool\Content\HyvaCmsGet</item>
+                <item name="hyva_cms_update" xsi:type="object">Scandiweb\Mcp\Tool\Content\HyvaCmsUpdate</item>
+                <item name="snowdog_menu_get" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogMenuGet</item>
+                <item name="snowdog_menu_create" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogMenuCreate</item>
+                <item name="snowdog_menu_update" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogMenuUpdate</item>
+                <item name="snowdog_menu_node_create" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogNodeCreate</item>
+                <item name="snowdog_menu_node_update" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogNodeUpdate</item>
+                <item name="snowdog_menu_node_delete" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogNodeDelete</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <virtualType name="Scandiweb\Mcp\Logger\Handler" type="Magento\Framework\Logger\Handler\Base">
+        <arguments>
+            <argument name="fileName" xsi:type="string">/var/log/scandiweb_mcp.log</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Logger" type="Magento\Framework\Logger\Monolog">
+        <arguments>
+            <argument name="name" xsi:type="string">scandiweb_mcp</argument>
+            <argument name="handlers" xsi:type="array">
+                <item name="file" xsi:type="object">Scandiweb\Mcp\Logger\Handler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="Scandiweb\Mcp\Model\Tool\ToolExecutor">
+        <arguments>
+            <argument name="logger" xsi:type="object">Scandiweb\Mcp\Logger</argument>
+            <!-- Tools without RoleScopedToolInterface are hidden from website-limited admins; these say why. -->
+            <argument name="scopeHiddenReasons" xsi:type="array">
+                <item name="health_overview" xsi:type="string">Store-wide maintenance (cache, indexers, cron, logs) is not available to admins limited to some websites (role scopes), as in Magento admin.</item>
+                <item name="health_cache_status" xsi:type="string">Store-wide maintenance (cache, indexers, cron, logs) is not available to admins limited to some websites (role scopes), as in Magento admin.</item>
+                <item name="health_indexer_status" xsi:type="string">Store-wide maintenance (cache, indexers, cron, logs) is not available to admins limited to some websites (role scopes), as in Magento admin.</item>
+                <item name="health_cron_status" xsi:type="string">Store-wide maintenance (cache, indexers, cron, logs) is not available to admins limited to some websites (role scopes), as in Magento admin.</item>
+                <item name="health_log_read" xsi:type="string">Store-wide maintenance (cache, indexers, cron, logs) is not available to admins limited to some websites (role scopes), as in Magento admin.</item>
+                <item name="health_cache_flush" xsi:type="string">Store-wide maintenance (cache, indexers, cron, logs) is not available to admins limited to some websites (role scopes), as in Magento admin.</item>
+                <item name="health_reindex" xsi:type="string">Store-wide maintenance (cache, indexers, cron, logs) is not available to admins limited to some websites (role scopes), as in Magento admin.</item>
+                <item name="api_routes_search" xsi:type="string">The raw REST bridge cannot be limited to your websites, so it is not available to admins limited to some websites (role scopes).</item>
+                <item name="api_get" xsi:type="string">The raw REST bridge cannot be limited to your websites, so it is not available to admins limited to some websites (role scopes).</item>
+                <item name="api_propose" xsi:type="string">The raw REST bridge cannot be limited to your websites, so it is not available to admins limited to some websites (role scopes).</item>
+                <item name="hyva_cms_get" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
+                <item name="hyva_cms_update" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
+                <item name="snowdog_menu_get" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
+                <item name="snowdog_menu_create" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
+                <item name="snowdog_menu_update" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
+                <item name="snowdog_menu_node_create" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
+                <item name="snowdog_menu_node_update" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
+                <item name="snowdog_menu_node_delete" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Scandiweb\Mcp\Model\Acl\AdminScope">
+        <arguments>
+            <argument name="userContext" xsi:type="object">Scandiweb\Mcp\Model\Token\McpTokenUserContext\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="Scandiweb\Mcp\Model\Server\JsonRpcHandler">
+        <arguments>
+            <argument name="logger" xsi:type="object">Scandiweb\Mcp\Logger</argument>
+        </arguments>
+    </type>
+    <type name="Scandiweb\Mcp\Model\Audit\CallJournal">
+        <arguments>
+            <argument name="logger" xsi:type="object">Scandiweb\Mcp\Logger</argument>
+        </arguments>
+    </type>
+    <type name="Scandiweb\Mcp\Model\Change\TargetPool">
+        <arguments>
+            <argument name="targets" xsi:type="array">
+                <item name="product" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductTarget</item>
+                <item name="cms_page" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsPageTarget</item>
+                <item name="cms_block" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsBlockTarget</item>
+                <item name="api_call" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ApiCallTarget</item>
+                <item name="config" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ConfigTarget</item>
+                <item name="sales_order_action" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\OrderActionTarget</item>
+                <item name="stock" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\StockTarget</item>
+                <item name="product_bulk" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductBulk</item>
+                <item name="stock_bulk" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\StockBulk</item>
+                <item name="cart_rule" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CartRuleTarget</item>
+                <item name="cart_rule_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CartRuleCreateTarget</item>
+                <item name="cart_rule_coupons" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CouponGenerateTarget</item>
+                <item name="catalog_rule" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CatalogRuleTarget</item>
+                <item name="cache_flush" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CacheFlushTarget</item>
+                <item name="indexer_reindex" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\IndexerTarget</item>
+                <item name="category" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CategoryTarget</item>
+                <item name="category_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CategoryCreateTarget</item>
+                <item name="category_move" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CategoryMoveTarget</item>
+                <item name="category_bulk" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CategoryBulk</item>
+                <item name="cms_page_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsPageCreate</item>
+                <item name="cms_block_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsBlockCreate</item>
+                <item name="product_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductCreateTarget</item>
+                <item name="product_delete" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductDeleteTarget</item>
+                <item name="product_image" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductImageTarget</item>
+                <item name="product_image_add" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductImageAddTarget</item>
+                <item name="product_image_remove" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductImageRemoveTarget</item>
+                <item name="hyva_cms" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\HyvaCmsTarget</item>
+                <item name="snowdog_menu" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\SnowdogMenuTarget</item>
+                <item name="snowdog_node" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\SnowdogNodeTarget</item>
+                <item name="snowdog_menu_action" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\SnowdogActionTarget</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="Scandiweb\Mcp\Model\StoreConfig\AdminStructureData" type="Magento\Config\Model\Config\Structure\Data">
+        <arguments>
+            <argument name="configScope" xsi:type="object">Scandiweb\Mcp\Model\StoreConfig\AdminhtmlConfigScope</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Model\StoreConfig\AdminStructure" type="Magento\Config\Model\Config\Structure">
+        <arguments>
+            <argument name="structureData" xsi:type="object">Scandiweb\Mcp\Model\StoreConfig\AdminStructureData</argument>
+        </arguments>
+    </virtualType>
+    <type name="Scandiweb\Mcp\Model\StoreConfig\FieldResolver">
+        <arguments>
+            <argument name="structure" xsi:type="object">Scandiweb\Mcp\Model\StoreConfig\AdminStructure</argument>
+        </arguments>
+    </type>
+    <!-- Proxy: store_info is itself in the ToolBox, so the box must not be built while building store_info. -->
+    <type name="Scandiweb\Mcp\Model\Compat\CompatReport">
+        <arguments>
+            <argument name="toolBox" xsi:type="object">Scandiweb\Mcp\Model\Tool\ToolBox\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="Scandiweb\Mcp\Model\Telemetry\Sender">
+        <arguments>
+            <argument name="logger" xsi:type="object">Scandiweb\Mcp\Logger</argument>
+        </arguments>
+    </type>
+    <type name="Scandiweb\Mcp\Model\Change\ChangeService">
+        <arguments>
+            <argument name="logger" xsi:type="object">Scandiweb\Mcp\Logger</argument>
+        </arguments>
+    </type>
+    <virtualType name="Scandiweb\Mcp\Tool\Sales\OrderAction\Hold" type="Scandiweb\Mcp\Tool\Sales\OrderActionPropose">
+        <arguments>
+            <argument name="action" xsi:type="string">hold</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Tool\Sales\OrderAction\Unhold" type="Scandiweb\Mcp\Tool\Sales\OrderActionPropose">
+        <arguments>
+            <argument name="action" xsi:type="string">unhold</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Tool\Sales\OrderAction\Cancel" type="Scandiweb\Mcp\Tool\Sales\OrderActionPropose">
+        <arguments>
+            <argument name="action" xsi:type="string">cancel</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Tool\Sales\OrderAction\Comment" type="Scandiweb\Mcp\Tool\Sales\OrderActionPropose">
+        <arguments>
+            <argument name="action" xsi:type="string">comment</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Tool\Sales\OrderAction\Email" type="Scandiweb\Mcp\Tool\Sales\OrderActionPropose">
+        <arguments>
+            <argument name="action" xsi:type="string">email</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Tool\Sales\OrderAction\Invoice" type="Scandiweb\Mcp\Tool\Sales\OrderActionPropose">
+        <arguments>
+            <argument name="action" xsi:type="string">invoice</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Tool\Sales\OrderAction\Ship" type="Scandiweb\Mcp\Tool\Sales\OrderActionPropose">
+        <arguments>
+            <argument name="action" xsi:type="string">ship</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Tool\Sales\OrderAction\Track" type="Scandiweb\Mcp\Tool\Sales\OrderActionPropose">
+        <arguments>
+            <argument name="action" xsi:type="string">track</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Tool\Sales\OrderAction\Creditmemo" type="Scandiweb\Mcp\Tool\Sales\OrderActionPropose">
+        <arguments>
+            <argument name="action" xsi:type="string">creditmemo</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Model\Change\Target\ProductBulk" type="Scandiweb\Mcp\Model\Change\Target\BatchTarget">
+        <arguments>
+            <argument name="rowTarget" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductTarget</argument>
+            <argument name="type" xsi:type="string">product_bulk</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Model\Change\Target\StockBulk" type="Scandiweb\Mcp\Model\Change\Target\BatchTarget">
+        <arguments>
+            <argument name="rowTarget" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\StockTarget</argument>
+            <argument name="type" xsi:type="string">stock_bulk</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Model\Change\Target\CategoryBulk" type="Scandiweb\Mcp\Model\Change\Target\BatchTarget">
+        <arguments>
+            <argument name="rowTarget" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CategoryRowTarget</argument>
+            <argument name="type" xsi:type="string">category_bulk</argument>
+            <argument name="refLabel" xsi:type="string">Category</argument>
+            <argument name="rowNoun" xsi:type="string">categories</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Model\Change\Target\CmsPageCreate" type="Scandiweb\Mcp\Model\Change\Target\CmsCreateTarget">
+        <arguments>
+            <argument name="entity" xsi:type="string">page</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Model\Change\Target\CmsBlockCreate" type="Scandiweb\Mcp\Model\Change\Target\CmsCreateTarget">
+        <arguments>
+            <argument name="entity" xsi:type="string">block</argument>
+        </arguments>
+    </virtualType>
+    <type name="Scandiweb\Mcp\Tool\Cms\PageCreate">
+        <arguments>
+            <argument name="target" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsPageCreate</argument>
+        </arguments>
+    </type>
+    <type name="Scandiweb\Mcp\Tool\Cms\BlockCreate">
+        <arguments>
+            <argument name="target" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsBlockCreate</argument>
+        </arguments>
+    </type>
+    <!-- Product\Copier gets its copy constructors only in adminhtml di.xml; approvals in chat run in webapi_rest. -->
+    <virtualType name="Scandiweb\Mcp\Model\Catalog\CopyConstructor" type="Magento\Catalog\Model\Product\CopyConstructor\Composite">
+        <arguments>
+            <argument name="constructors" xsi:type="array">
+                <item name="crossSell" xsi:type="string">Magento\Catalog\Model\Product\CopyConstructor\CrossSell</item>
+                <item name="upSell" xsi:type="string">Magento\Catalog\Model\Product\CopyConstructor\UpSell</item>
+                <item name="related" xsi:type="string">Magento\Catalog\Model\Product\CopyConstructor\Related</item>
+                <item name="catalog_inventory" xsi:type="string">Magento\CatalogInventory\Model\Product\CopyConstructor\CatalogInventory</item>
+                <item name="mcp_sku" xsi:type="string">Scandiweb\Mcp\Model\Catalog\DuplicateCopyConstructor</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Model\Catalog\ProductCopier" type="Magento\Catalog\Model\Product\Copier">
+        <arguments>
+            <argument name="copyConstructor" xsi:type="object">Scandiweb\Mcp\Model\Catalog\CopyConstructor</argument>
+        </arguments>
+    </virtualType>
+    <type name="Scandiweb\Mcp\Model\Change\Target\ProductCreateTarget">
+        <arguments>
+            <argument name="copier" xsi:type="object">Scandiweb\Mcp\Model\Catalog\ProductCopier</argument>
+        </arguments>
+    </type>
+    <virtualType name="Scandiweb\Mcp\Tool\Content\SnowdogMenuCreate" type="Scandiweb\Mcp\Tool\Content\SnowdogMenuAction">
+        <arguments>
+            <argument name="action" xsi:type="string">menu_create</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Tool\Content\SnowdogNodeCreate" type="Scandiweb\Mcp\Tool\Content\SnowdogMenuAction">
+        <arguments>
+            <argument name="action" xsi:type="string">node_create</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Tool\Content\SnowdogNodeDelete" type="Scandiweb\Mcp\Tool\Content\SnowdogMenuAction">
+        <arguments>
+            <argument name="action" xsi:type="string">node_delete</argument>
+        </arguments>
+    </virtualType>
+</config>

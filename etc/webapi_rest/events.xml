@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="authorization_roles_load_after">
+        <observer name="scandiweb_mcp_role_scope_arrays" instance="Scandiweb\Mcp\Observer\RoleScopeArrays"/>
+    </event>
+</config>

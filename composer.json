@@ -1,0 +1,47 @@
+{
+    "name": "scandiweb/module-mcp",
+    "description": "Scandiweb AI Connector for Magento: secure MCP server for Magento 2 (Claude, ChatGPT and other MCP clients)",
+    "type": "magento2-module",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.1",
+        "magento/framework": "^103.0.4",
+        "magento/module-backend": "*",
+        "magento/module-config": "*",
+        "magento/module-store": "*",
+        "magento/module-webapi": "*",
+        "magento/module-authorization": "*",
+        "magento/module-user": "*",
+        "magento/module-catalog": "*",
+        "magento/module-catalog-inventory": "*",
+        "magento/module-sales": "*",
+        "magento/module-customer": "*",
+        "magento/module-cms": "*",
+        "magento/module-eav": "*",
+        "magento/module-cron": "*"
+    },
+    "suggest": {
+        "magento/module-inventory-api": "Multi-Source Inventory: per-source stock and salable quantity in the stock tools",
+        "magento/module-admin-gws": "Adobe Commerce role scopes: website-limited admins see and change only their websites"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "Scandiweb\\Mcp\\": ""
+        }
+    },
+    "archive": {
+        "exclude": [
+            "/docs",
+            "/bin",
+            "/tools",
+            "/research_notes",
+            "/reports",
+            "/Test",
+            "/phpunit.xml.dist",
+            ".gitignore"
+        ]
+    }
+}

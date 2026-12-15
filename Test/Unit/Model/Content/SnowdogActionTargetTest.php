@@ -1,0 +1,129 @@
+<?php
+declare(strict_types=1);
+
+namespace Scandiweb\Mcp\Test\Unit\Model\Content;
+
+use Magento\Framework\DataObject;
+use Magento\Framework\Exception\LocalizedException;
+use PHPUnit\Framework\TestCase;
+use Scandiweb\Mcp\Model\Catalog\CatalogScope;
+use Scandiweb\Mcp\Model\Change\Target\SnowdogActionTarget;
+use Scandiweb\Mcp\Model\Content\SnowdogMenu;
+
+class FakeNodeRepository
+{
+    public array $saved = [];
+    public array $deleted = [];
+    public ?\Closure $onSave = null;
+    private int $next = 100;
+
+    public function save(DataObject $node): DataObject
+    {
+        if (!$node->getId()) {
+            $node->setId($this->next++);
+        }
+        $this->saved[] = $node;
+        if ($this->onSave) {
+            ($this->onSave)($node);
+        }
+        return $node;
+    }
+
+    public function delete(DataObject $node): bool
+    {
+        $this->deleted[] = (int)$node->getId();
+        return true;
+    }
+}
+
+class SnowdogActionTargetTest extends TestCase
+{
+    /** @var array<int, DataObject> */
+    private array $nodes = [];
+    private FakeNodeRepository $repo;
+
+    private function target(): SnowdogActionTarget
+    {
+        $this->repo = new FakeNodeRepository();
+        $this->repo->onSave = function (DataObject $n): void {
+            $this->nodes[(int)$n->getId()] = $n;
+        };
+        $s = $this->createMock(SnowdogMenu::class);
+        $s->method('menu')->willReturn(new DataObject(['id' => 1, 'title' => 'Main', 'identifier' => 'main']));
+        $s->method('nodes')->willReturnCallback(fn() => array_values($this->nodes));
+        $s->method('node')->willReturnCallback(fn($id) => $this->nodes[$id] ?? throw new LocalizedException(__('No node %1', $id)));
+        $s->method('descendants')->willReturnCallback(fn($menu, $id) => array_keys(array_filter($this->nodes, fn($n) => (int)$n->getParentId() === $id)));
+        $s->method('nodeRepository')->willReturnCallback(fn() => $this->repo);
+        $s->method('newNode')->willReturnCallback(fn() => new DataObject());
+        return new SnowdogActionTarget($s, $this->createMock(CatalogScope::class));
+    }
+
+    private function node(int $id, ?int $parent, int $level, int $position): DataObject
+    {
+        return $this->nodes[$id] = new DataObject(['id' => $id, 'menu_id' => 1, 'type' => 'custom_url', 'title' => 'N' . $id,
+            'content' => '/n' . $id, 'parent_id' => $parent, 'level' => $level, 'position' => $position, 'is_active' => 1, 'target' => 0]);
+    }
+
+    public function testNodeCreateGoesLastUnderParentAndRevertDeletesOnlyIfUnchanged(): void
+    {
+        $this->node(1, null, 0, 0);
+        $this->node(2, 1, 1, 0);
+        $t = $this->target();
+        $p = $t->prepare(['action' => 'node_create', 'menu_id' => 1, 'type' => 'cms_page', 'title' => 'About', 'content' => '5', 'parent_id' => 1]);
+        $this->assertSame(1, $p['payload']['params']['level']);
+        $this->assertSame(1, $p['payload']['params']['position']);
+        $result = json_decode((string)json_encode($t->execute($p['payload'])), true);
+        $id = $result['node_id'];
+        $this->nodes[$id] = $this->repo->saved[0];
+
+        $this->nodes[$id]->setTitle('Changed by someone');
+        try {
+            $t->revertAction($p['payload'], $result);
+            $this->fail('changed node deleted');
+        } catch (LocalizedException $e) {
+            $this->assertStringContainsString('changed after it was created', $e->getMessage());
+        }
+        $this->nodes[$id]->setTitle('About');
+        $this->assertStringContainsString('deleted', $t->revertAction($p['payload'], $result)['note']);
+        $this->assertSame([$id], $this->repo->deleted);
+    }
+
+    public function testParentFromAnotherMenuRefused(): void
+    {
+        $this->node(1, null, 0, 0);
+        $this->expectExceptionMessage('is not in menu');
+        $this->target()->prepare(['action' => 'node_create', 'menu_id' => 1, 'type' => 'custom_url', 'title' => 'X', 'parent_id' => 99]);
+    }
+
+    public function testDeleteOnlyLeavesAndRevertRecreates(): void
+    {
+        $this->node(1, null, 0, 0);
+        $this->node(2, 1, 1, 3);
+        $t = $this->target();
+        try {
+            $t->prepare(['action' => 'node_delete', 'node_id' => 1]);
+            $this->fail('node with children accepted');
+        } catch (LocalizedException $e) {
+            $this->assertStringContainsString('has children', $e->getMessage());
+        }
+        $p = $t->prepare(['action' => 'node_delete', 'node_id' => 2]);
+        $payload = json_decode((string)json_encode($p['payload']), true);
+        $t->execute($payload);
+        $this->assertSame([2], $this->repo->deleted);
+        unset($this->nodes[2]);
+        $note = $t->revertAction($payload, ['deleted_node_id' => 2])['note'];
+        $this->assertStringContainsString('created again', $note);
+        $again = $this->repo->saved[0];
+        $this->assertSame(['N2', '/n2', '1', '3', '1'], [$again->getTitle(), $again->getContent(), (string)$again->getParentId(), (string)$again->getPosition(), (string)$again->getLevel()]);
+    }
+
+    public function testDeleteRefusedWhenNodeChangedSinceProposal(): void
+    {
+        $this->node(1, null, 0, 0);
+        $t = $this->target();
+        $p = $t->prepare(['action' => 'node_delete', 'node_id' => 1]);
+        $this->nodes[1]->setTitle('Renamed');
+        $this->expectExceptionMessage('changed after the deletion was proposed');
+        $t->execute($p['payload']);
+    }
+}

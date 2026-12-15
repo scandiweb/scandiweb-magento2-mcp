@@ -1,0 +1,120 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <section id="scandiweb_mcp" translate="label" sortOrder="900" showInDefault="1">
+            <label>Scandiweb AI Connector for Magento</label>
+            <tab>service</tab>
+            <resource>Scandiweb_Mcp::connector_settings</resource>
+            <group id="compatibility" translate="label" sortOrder="5" showInDefault="1">
+                <label>Version and compatibility</label>
+                <field id="status" translate="label" sortOrder="10" showInDefault="1">
+                    <label>Status</label>
+                    <frontend_model>Scandiweb\Mcp\Block\Adminhtml\System\Config\CompatibilityStatus</frontend_model>
+                </field>
+            </group>
+            <group id="endpoint" translate="label" sortOrder="10" showInDefault="1">
+                <label>Connector endpoint</label>
+                <field id="active" translate="label comment" type="select" sortOrder="10" showInDefault="1">
+                    <label>Accept AI connections</label>
+                    <comment>No: /rest/V1/mcp, the OAuth endpoints and the discovery documents answer 404.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="write_tools" translate="label comment" type="select" sortOrder="20" showInDefault="1">
+                    <label>Let the AI propose store changes</label>
+                    <comment>No by default. With Yes, a connection still needs the mcp:write scope, and every change waits for approval.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+            </group>
+            <group id="approval" translate="label" sortOrder="15" showInDefault="1">
+                <label>Approving AI changes</label>
+                <field id="chat_enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">
+                    <label>Allow approving in chat</label>
+                    <comment>Off: every AI-proposed change must be approved in Magento admin (System → Other Settings → AI proposed changes). On: an admin whose role has "Approve own AI-proposed changes in chat" can confirm in the AI client; the client asks the person before running it.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="extra_product_attributes" translate="label comment" type="textarea" sortOrder="20" showInDefault="1">
+                    <label>Additional product attributes the AI may propose changes to</label>
+                    <comment>Attribute codes, one per line (e.g. your ERP price field). Only text, text area, price, weight, yes/no, dropdown and date attributes are accepted; system, design, layout, URL and media attributes are always refused. Changes still need approval.</comment>
+                </field>
+                <field id="image_hosts" translate="label comment" type="textarea" sortOrder="30" showInDefault="1">
+                    <label>Hosts the AI may add product images from</label>
+                    <comment>One host per line (subdomains included), e.g. your DAM or CDN. Empty = adding product images from a URL is off. Only https, no redirects, public IP addresses only, JPG/PNG/GIF up to 10 MB. Each image still needs approval.</comment>
+                </field>
+            </group>
+            <group id="api_bridge" translate="label" sortOrder="17" showInDefault="1">
+                <label>REST bridge (any Magento API route)</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">
+                    <label>Enabled</label>
+                    <comment>Lets the AI use Magento REST routes of all installed modules, as the connected admin. Reads run directly; writes become proposals that an admin must approve.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="allowed_routes" translate="label comment" type="textarea" sortOrder="20" showInDefault="1">
+                    <label>Allowed routes</label>
+                    <comment>One rule per line: HTTP method (or *) and a pattern on the route URL, e.g. "GET *", "POST /V1/salesRules", "* /V1/coupons*". Empty = nothing. Integration, token, admin-user and customer-own routes are always blocked. The admin role still needs each route's own permission.</comment>
+                </field>
+            </group>
+            <group id="telemetry" translate="label" sortOrder="18" showInDefault="1">
+                <label>Usage reporting to scandiweb</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">
+                    <label>Enabled</label>
+                    <comment>Every 15 minutes sends counts of tool calls (tool, status, duration), error types, "not supported yet" requests and module/Magento versions. Never tool arguments, results or customer data. The signed reply may carry a policy from scandiweb: switch the connector off or read-only, switch off single tools known to fail on some Magento versions, and announce updates. A policy can only switch things off or show a notice, never switch anything on.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="endpoint" translate="label" type="text" sortOrder="20" showInDefault="1">
+                    <label>Collector URL</label>
+                    <comment>https only (http allowed for localhost in development).</comment>
+                </field>
+                <field id="key" translate="label" type="obscure" sortOrder="30" showInDefault="1">
+                    <label>Store key (shared secret)</label>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                </field>
+            </group>
+            <group id="security" translate="label" sortOrder="20" showInDefault="1">
+                <label>Security</label>
+                <field id="browser_origins" translate="label comment" type="textarea" sortOrder="10" showInDefault="1">
+                    <label>Web pages that may call the connector</label>
+                    <comment>Origins such as https://claude.ai, one per line. Empty = calls from web pages are refused. AI desktop apps and servers send no Origin header and are not checked here.</comment>
+                </field>
+                <field id="cimd_enabled" translate="label comment" type="select" sortOrder="15" showInDefault="1">
+                    <label>Allow AI clients that sign in with a metadata URL (CIMD)</label>
+                    <comment>Lets Claude / ChatGPT connect with their default sign-in, without registering a client first. Every connection still needs an admin login and the consent screen. Off by default: it makes consent-phishing links easier.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="cimd_hosts" translate="label comment" type="textarea" sortOrder="16" showInDefault="1">
+                    <label>CIMD client hosts allowed</label>
+                    <comment>One host per line. The client's metadata document is fetched only from these hosts, over https.</comment>
+                </field>
+                <field id="access_token_ttl" translate="label" type="text" sortOrder="20" showInDefault="1">
+                    <label>Access token lifetime (seconds)</label>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                </field>
+                <field id="refresh_token_ttl" translate="label" type="text" sortOrder="30" showInDefault="1">
+                    <label>Refresh token lifetime (seconds)</label>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                </field>
+            </group>
+            <group id="throttle" translate="label" sortOrder="30" showInDefault="1">
+                <label>Call throttle</label>
+                <field id="active" translate="label" type="select" sortOrder="10" showInDefault="1">
+                    <label>Throttle tool calls</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="calls_per_minute" translate="label" type="text" sortOrder="20" showInDefault="1">
+                    <label>Tool calls per token per minute</label>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                </field>
+            </group>
+            <group id="audit" translate="label" sortOrder="40" showInDefault="1">
+                <label>Audit log</label>
+                <field id="enabled" translate="label" type="select" sortOrder="10" showInDefault="1">
+                    <label>Enabled</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="keep_days" translate="label" type="text" sortOrder="20" showInDefault="1">
+                    <label>Keep entries (days)</label>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>
