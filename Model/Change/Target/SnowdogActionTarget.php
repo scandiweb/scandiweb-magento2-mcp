@@ -13,6 +13,7 @@ use Magento\Framework\Exception\LocalizedException;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Change\PreparingTargetInterface;
 use Scandiweb\Mcp\Model\Change\RevertibleActionTargetInterface;
+use Scandiweb\Mcp\Model\Content\CmsReference;
 use Scandiweb\Mcp\Model\Content\SnowdogMenu;
 
 /**
@@ -27,7 +28,8 @@ class SnowdogActionTarget implements PreparingTargetInterface, RevertibleActionT
 
     public function __construct(
         private readonly SnowdogMenu $snowdog,
-        private readonly CatalogScope $scope
+        private readonly CatalogScope $scope,
+        private readonly CmsReference $cms
     ) {
     }
 
@@ -132,7 +134,9 @@ class SnowdogActionTarget implements PreparingTargetInterface, RevertibleActionT
             'menu_id' => (int)$menu->getId(),
             'type' => $type,
             'title' => $title,
-            'content' => isset($in['content']) ? (string)$in['content'] : null,
+            'content' => in_array($type, CmsReference::TYPES, true)
+                ? $this->cms->identifier($type, isset($in['content']) ? (string)$in['content'] : null)
+                : (isset($in['content']) ? (string)$in['content'] : null),
             'classes' => isset($in['classes']) ? (string)$in['classes'] : null,
             'target' => (bool)($in['target'] ?? false),
             'is_active' => (bool)($in['is_active'] ?? true),

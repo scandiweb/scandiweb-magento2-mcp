@@ -16,6 +16,7 @@ use Psr\Log\LoggerInterface;
 use Scandiweb\Mcp\Model\Acl\AdminScope;
 use Scandiweb\Mcp\Model\Acl\ChangeScope;
 use Scandiweb\Mcp\Model\Acl\RoleScope;
+use Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber;
 use Scandiweb\Mcp\Model\Clock;
 use Scandiweb\Mcp\Model\Telemetry\Policy;
 
@@ -38,7 +39,8 @@ class ChangeService
         private readonly LoggerInterface $logger,
         private readonly Policy $policy,
         private readonly AdminScope $adminScope,
-        private readonly ChangeScope $changeScope
+        private readonly ChangeScope $changeScope,
+        private readonly SensitiveDataScrubber $scrubber
     ) {
     }
 
@@ -223,7 +225,7 @@ class ChangeService
                 }
             }
         } catch (\Throwable $e) {
-            $message = $e instanceof LocalizedException ? $e->getMessage() : 'Internal error (ref ' . $this->logError($e) . ')';
+            $message = $this->failure($e);
             $this->repository->transition($uuid, 'applying', 'failed', $decision + ['error' => $message]);
             throw new LocalizedException(__('Not applied: %1', $message));
         }
@@ -276,7 +278,7 @@ class ChangeService
             $target->apply($change['target_ref'], $change['store_id'], $change['before_values']);
         } catch (\Throwable $e) {
             $this->repository->transition($uuid, 'reverting', 'applied');
-            throw new LocalizedException(__('Revert failed: %1', $e instanceof LocalizedException ? $e->getMessage() : 'internal error (ref ' . $this->logError($e) . ')'));
+            throw new LocalizedException(__('Revert failed: %1', $this->failure($e)));
         }
         $note = $target instanceof NotingTargetInterface && ($n = $target->lastNote()) ? ' ' . $n : '';
         $this->repository->transition($uuid, 'reverting', 'reverted', ['error' => 'Reverted by admin ' . $adminId . ' at ' . gmdate('Y-m-d H:i:s', $this->clock->now()) . '.' . $note]);
@@ -376,7 +378,7 @@ class ChangeService
             $target->applyRows($values, $change['store_id']);
         } catch (\Throwable $e) {
             $this->repository->transition($uuid, 'reverting', 'applied');
-            throw new LocalizedException(__('Revert failed: %1', $e instanceof LocalizedException ? $e->getMessage() : 'internal error (ref ' . $this->logError($e) . ')'));
+            throw new LocalizedException(__('Revert failed: %1', $this->failure($e)));
         }
         $note = sprintf('Reverted %d of %d rows by admin %d at %s.', count($rows), $total, $adminId, gmdate('Y-m-d H:i:s', $this->clock->now()));
         $extra = ['error' => $note];
@@ -497,7 +499,7 @@ class ChangeService
             $out = $target->revertAction($change['after_values'], $result);
         } catch (\Throwable $e) {
             $this->repository->transition($uuid, 'reverting', 'applied');
-            throw new LocalizedException(__('Revert failed: %1', $e instanceof LocalizedException ? $e->getMessage() : 'internal error (ref ' . $this->logError($e) . ')'));
+            throw new LocalizedException(__('Revert failed: %1', $this->failure($e)));
         }
         $note = is_array($out) && !empty($out['note']) ? ' ' . $out['note'] : '';
         $this->repository->transition($uuid, 'reverting', 'reverted', ['error' => 'Reverted by admin ' . $adminId . ' at ' . gmdate('Y-m-d H:i:s', $this->clock->now()) . '.' . $note]);
@@ -706,6 +708,20 @@ class ChangeService
             return $a !== null && $b !== null && abs((float)$a - (float)$b) < 0.00005;
         }
         return $a === $b;
+    }
+
+    /**
+     * What the admin and the AI see when Magento throws: the message itself (personal data scrubbed, never a trace);
+     * the full exception goes to the log under the ref.
+     */
+    private function failure(\Throwable $e): string
+    {
+        if ($e instanceof LocalizedException) {
+            return (string)$this->scrubber->scrub($e->getMessage());
+        }
+        $message = trim(strtok($e->getMessage(), "\n") ?: '');
+        $message = mb_substr((string)$this->scrubber->scrub($message), 0, 500);
+        return sprintf('Internal error%s (ref %s)', $message !== '' ? ': ' . $message : '', $this->logError($e));
     }
 
     private function logError(\Throwable $e): string

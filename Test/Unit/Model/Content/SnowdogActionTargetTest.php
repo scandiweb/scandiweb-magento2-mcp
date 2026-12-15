@@ -14,6 +14,7 @@ use Magento\Framework\Exception\LocalizedException;
 use PHPUnit\Framework\TestCase;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Change\Target\SnowdogActionTarget;
+use Scandiweb\Mcp\Model\Content\CmsReference;
 use Scandiweb\Mcp\Model\Content\SnowdogMenu;
 
 class FakeNodeRepository
@@ -61,7 +62,12 @@ class SnowdogActionTargetTest extends TestCase
         $s->method('descendants')->willReturnCallback(fn($menu, $id) => array_keys(array_filter($this->nodes, fn($n) => (int)$n->getParentId() === $id)));
         $s->method('nodeRepository')->willReturnCallback(fn() => $this->repo);
         $s->method('newNode')->willReturnCallback(fn() => new DataObject());
-        return new SnowdogActionTarget($s, $this->createMock(CatalogScope::class));
+        $cms = $this->createMock(CmsReference::class);
+        $cms->method('identifier')->willReturnCallback(fn($type, $value) => match ((string)$value) {
+            '5', 'about-us' => 'about-us',
+            default => throw new LocalizedException(__('No CMS page with id or identifier "%1"', $value)),
+        });
+        return new SnowdogActionTarget($s, $this->createMock(CatalogScope::class), $cms);
     }
 
     private function node(int $id, ?int $parent, int $level, int $position): DataObject
@@ -76,6 +82,7 @@ class SnowdogActionTargetTest extends TestCase
         $this->node(2, 1, 1, 0);
         $t = $this->target();
         $p = $t->prepare(['action' => 'node_create', 'menu_id' => 1, 'type' => 'cms_page', 'title' => 'About', 'content' => '5', 'parent_id' => 1]);
+        $this->assertSame('about-us', $p['payload']['params']['content'], 'page id stored as the identifier Snowdog renders by');
         $this->assertSame(1, $p['payload']['params']['level']);
         $this->assertSame(1, $p['payload']['params']['position']);
         $result = json_decode((string)json_encode($t->execute($p['payload'])), true);
@@ -131,5 +138,16 @@ class SnowdogActionTargetTest extends TestCase
         $this->nodes[1]->setTitle('Renamed');
         $this->expectExceptionMessage('changed after the deletion was proposed');
         $t->execute($p['payload']);
+    }
+
+    public function testCmsNodeByIdentifierKeptAndUnknownPageRefused(): void
+    {
+        $t = $this->target();
+        $p = $t->prepare(['action' => 'node_create', 'menu_id' => 1, 'type' => 'cms_page', 'title' => 'About', 'content' => 'about-us']);
+        $this->assertSame('about-us', $p['payload']['params']['content']);
+        $p = $t->prepare(['action' => 'node_create', 'menu_id' => 1, 'type' => 'custom_url', 'title' => 'X', 'content' => '5']);
+        $this->assertSame('5', $p['payload']['params']['content'], 'non-CMS content is not resolved');
+        $this->expectExceptionMessage('No CMS page');
+        $t->prepare(['action' => 'node_create', 'menu_id' => 1, 'type' => 'cms_page', 'title' => 'Gone', 'content' => '999']);
     }
 }

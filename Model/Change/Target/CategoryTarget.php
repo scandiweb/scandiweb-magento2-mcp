@@ -14,6 +14,8 @@ use Magento\Catalog\Api\Data\CategoryInterfaceFactory;
 use Magento\Catalog\Model\Attribute\ScopeOverriddenValue;
 use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\ResourceModel\Category as CategoryResource;
+use Magento\CatalogUrlRewrite\Block\UrlKeyRenderer;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Change\AdvisingTargetInterface;
@@ -26,7 +28,7 @@ use Scandiweb\Mcp\Model\Content\PageBuilderHtml;
  * All Store Views: one resource save with only the changed values set, so save events run (URL rewrites, cache, index).
  * A store view: each changed attribute alone with saveAttribute() (scope-aware), then cache clean and reindex; an
  * empty value removes the store value ("Use Default Value"). URL keys only for All Store Views, where the URL
- * rewrites are rebuilt.
+ * rewrites are rebuilt; the old URL gets a 301 when catalog/seo/save_rewrites_history is on, as in the admin form.
  */
 class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterface
 {
@@ -46,7 +48,8 @@ class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterfa
         private readonly CategoryInterfaceFactory $categoryFactory,
         private readonly CategoryResource $categoryResource,
         private readonly CatalogScope $scope,
-        private readonly ScopeOverriddenValue $overridden
+        private readonly ScopeOverriddenValue $overridden,
+        private readonly ScopeConfigInterface $scopeConfig
     ) {
     }
 
@@ -91,15 +94,26 @@ class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterfa
 
     public function advise(string $ref, ?int $storeId, array $before, array $after): array
     {
+        $notes = [];
+        if (array_key_exists('url_key', $after) && !$storeId) {
+            $notes[] = $this->saveRewritesHistory()
+                ? sprintf('URL key "%s" becomes "%s": the old category URL (and its product URLs) will 301-redirect to the new one (catalog/seo/save_rewrites_history is on). Revert does the same back.', $before['url_key'] ?? '', $after['url_key'] ?? '')
+                : sprintf('URL key "%s" becomes "%s": the old category URL will NOT redirect and will return 404 (catalog/seo/save_rewrites_history is off).', $before['url_key'] ?? '', $after['url_key'] ?? '');
+        }
         if (!array_key_exists('description', $after)) {
-            return [];
+            return $notes;
         }
         $old = $before['description'] ?? null;
         $inherited = $storeId && $old === null;
         if ($inherited) {
             $old = $this->category((int)$ref, 0)->getData('description');
         }
-        return PageBuilderHtml::warnings('description', is_string($old) ? $old : null, is_string($after['description']) ? $after['description'] : null, (bool)$inherited);
+        return array_merge($notes, PageBuilderHtml::warnings('description', is_string($old) ? $old : null, is_string($after['description']) ? $after['description'] : null, (bool)$inherited));
+    }
+
+    private function saveRewritesHistory(): bool
+    {
+        return $this->scopeConfig->isSetFlag(UrlKeyRenderer::XML_PATH_SEO_SAVE_HISTORY);
     }
 
     public function apply(string $ref, ?int $storeId, array $values): void
@@ -113,6 +127,9 @@ class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterfa
             if ($storeId === 0) {
                 foreach ($values as $field => $value) {
                     $category->setData($field, is_bool($value) ? (int)$value : $value);
+                }
+                if (array_key_exists('url_key', $values)) {
+                    $category->setData('save_rewrites_history', $this->saveRewritesHistory());
                 }
                 $this->categoryResource->save($category);
                 return;

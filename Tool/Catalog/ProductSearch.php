@@ -15,6 +15,7 @@ use Magento\Framework\Api\SortOrderBuilder;
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\RoleScopedToolInterface;
 use Scandiweb\Mcp\Model\Acl\AdminScope;
+use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Tool\AbstractReadTool;
 use Scandiweb\Mcp\Model\Tool\PriceContext;
 
@@ -25,7 +26,8 @@ class ProductSearch extends AbstractReadTool implements RoleScopedToolInterface
         SortOrderBuilder $sortOrderBuilder,
         private readonly ProductRepositoryInterface $productRepository,
         private readonly PriceContext $priceContext,
-        private readonly AdminScope $adminScope
+        private readonly AdminScope $adminScope,
+        private readonly CatalogScope $catalogScope
     ) {
         parent::__construct($searchCriteriaBuilder, $sortOrderBuilder);
     }
@@ -42,7 +44,7 @@ class ProductSearch extends AbstractReadTool implements RoleScopedToolInterface
 
     public function aiGuidance(): string
     {
-        return 'Find products by name or SKU fragment, type, status, price range or last update. Returns a page of products with SKU, name, price and status. Prices and names are the values of the store view named in "pricing" (in its currency); for every website\'s own price use catalog_product_get. For counts (how many enabled/disabled/by type) use catalog_product_stats instead of paging.';
+        return 'Find products by name or SKU fragment, type, status, price range or last update. Returns a page of products with SKU, name, price and status. Like catalog_product_get: without store_id names, status and prices are the default scope (admin "All Store Views"), with store_id that store view\'s values ("pricing" says which, and the currency); for every website\'s own price use catalog_product_get. For counts (how many enabled/disabled/by type) use catalog_product_stats instead of paging.';
     }
 
     public function argumentsSchema(): array
@@ -56,6 +58,7 @@ class ProductSearch extends AbstractReadTool implements RoleScopedToolInterface
                 'status' => ['type' => 'string', 'enum' => ['enabled', 'disabled']],
                 'price_from' => ['type' => 'number', 'minimum' => 0],
                 'price_to' => ['type' => 'number', 'minimum' => 0],
+                'store_id' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Store view id for its own names and prices (see store_info); default the default scope.'],
                 'updated_after' => ['type' => 'string', 'maxLength' => 19, 'format' => 'datetime', 'description' => 'YYYY-MM-DD or YYYY-MM-DD HH:MM:SS'],
             ] + self::pagingSchema(),
             'additionalProperties' => false,
@@ -92,10 +95,19 @@ class ProductSearch extends AbstractReadTool implements RoleScopedToolInterface
             $filters[] = ['updated_at', $arguments['updated_after'], 'gteq'];
         }
         $scope = $this->adminScope->current();
+        $storeId = (int)($arguments['store_id'] ?? 0);
+        if ($storeId !== 0 && !$scope->hasStore($storeId)) {
+            return ToolOutcome::fail(sprintf('Store view %d is outside the store views your admin role may access (role scopes).', $storeId));
+        }
+        if (!$this->catalogScope->storeViewExists($storeId)) {
+            return ToolOutcome::fail(sprintf('No store view with id %d.', $storeId));
+        }
         if ($scope->isRestricted()) {
             $filters[] = ['website_id', implode(',', $scope->websiteFilter()), 'eq'];
         }
-        $result = $this->productRepository->getList($this->criteria($filters, $arguments, 'updated_at'));
+        // The repository list reads the request's store view (the default one over REST); get() reads the given one.
+        $criteria = $this->criteria($filters, $arguments, 'updated_at');
+        $result = $this->catalogScope->run(fn() => $this->productRepository->getList($criteria), $storeId);
         $items = [];
         foreach ($result->getItems() as $product) {
             $items[] = [
@@ -109,6 +121,6 @@ class ProductSearch extends AbstractReadTool implements RoleScopedToolInterface
                 'updated_at' => $product->getUpdatedAt(),
             ];
         }
-        return ToolOutcome::ok(['pricing' => $this->priceContext->describe($this->priceContext->currentStoreId())] + $this->paged($items, (int)$result->getTotalCount(), $arguments));
+        return ToolOutcome::ok(['pricing' => $this->priceContext->describe($storeId)] + $this->paged($items, (int)$result->getTotalCount(), $arguments));
     }
 }

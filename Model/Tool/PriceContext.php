@@ -49,12 +49,4 @@ class PriceContext
                 : sprintf('store view %d (%s)', $storeId, $this->storeManager->getStore($storeId)->getCode()),
         ];
     }
-
-    /**
-     * The store view a repository list uses in this request (it is not the default scope).
-     */
-    public function currentStoreId(): int
-    {
-        return (int)$this->storeManager->getStore()->getId();
-    }
 }

@@ -11,13 +11,15 @@ namespace Scandiweb\Mcp\Model\Change\Target;
 
 use Magento\Framework\Exception\LocalizedException;
 use Scandiweb\Mcp\Model\Change\CheckingTargetInterface;
+use Scandiweb\Mcp\Model\Change\ValidatingTargetInterface;
+use Scandiweb\Mcp\Model\Content\CmsReference;
 use Scandiweb\Mcp\Model\Content\SnowdogMenu;
 
 /**
  * One Snowdog menu node (menu item). parent_id 0 = top level; changing it moves the node with its subtree
  * (levels are kept consistent), position orders it among its siblings.
  */
-class SnowdogNodeTarget implements CheckingTargetInterface
+class SnowdogNodeTarget implements CheckingTargetInterface, ValidatingTargetInterface
 {
     public const TYPE = 'snowdog_node';
     private const FIELDS = ['title' => 'string', 'content' => 'text', 'classes' => 'text', 'target' => 'bool', 'is_active' => 'bool',
@@ -26,8 +28,19 @@ class SnowdogNodeTarget implements CheckingTargetInterface
     /** The node of the last load(): check() runs right after it in ChangeService::propose(). */
     private ?object $loaded = null;
 
-    public function __construct(private readonly SnowdogMenu $snowdog)
+    public function __construct(
+        private readonly SnowdogMenu $snowdog,
+        private readonly CmsReference $cms
+    ) {
+    }
+
+    public function validateValue(string $field, mixed $value): mixed
     {
+        $type = (string)$this->loaded?->getType();
+        if ($field === 'content' && in_array($type, CmsReference::TYPES, true)) {
+            return $this->cms->identifier($type, $value === null ? null : (string)$value);
+        }
+        return $value;
     }
 
     public function getType(): string

@@ -55,7 +55,7 @@ class ActionChangeTest extends TestCase
         $clock = $this->createMock(Clock::class);
         $clock->method('now')->willReturn(1_800_000_000);
         return new ChangeService($repo, new TargetPool([$action]), $auth, $url, $clock, $this->createMock(LoggerInterface::class), $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class),
-            $this->allScope(), $this->createMock(\Scandiweb\Mcp\Model\Acl\ChangeScope::class));
+            $this->allScope(), $this->createMock(\Scandiweb\Mcp\Model\Acl\ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber());
     }
 
     public function testProposeApproveRunsOnceAndStoresResult(): void

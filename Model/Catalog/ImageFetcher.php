@@ -17,7 +17,7 @@ use Scandiweb\Mcp\Model\Config;
  * Downloads a product image from a URL the AI gave. The URL is untrusted (it may come from a page the AI read), so:
  * https only, host on the store's allowlist, every resolved address public (no SSRF to the store's own network),
  * the connection pinned to the checked address (no DNS rebinding), no redirects, at most 10 MB, and the bytes must
- * be a JPG, PNG or GIF image (what Magento's gallery API accepts).
+ * be a JPG, PNG or GIF image (what Magento's gallery API accepts) that is complete and decodes in full.
  */
 class ImageFetcher
 {
@@ -91,6 +91,7 @@ class ImageFetcher
         if ($info[0] < 1 || $info[1] < 1 || $info[0] > self::MAX_SIDE || $info[1] > self::MAX_SIDE) {
             throw new LocalizedException(__('Image size %1x%2 is outside 1..%3 pixels.', $info[0], $info[1], self::MAX_SIDE));
         }
+        self::assertComplete($bytes, (int)$info[2], (int)$info[0], (int)$info[1]);
         return [
             'bytes' => $bytes,
             'sha256' => hash('sha256', $bytes),
@@ -100,6 +101,60 @@ class ImageFetcher
             'width' => (int)$info[0],
             'height' => (int)$info[1],
         ];
+    }
+
+    /**
+     * getimagesize() reads only the header, so a truncated or corrupt file passes it.
+     *
+     * @throws LocalizedException
+     */
+    public static function assertComplete(string $bytes, int $type, int $width, int $height): void
+    {
+        // GD accepts truncated JPEG and GIF data without an error, so their end markers are checked first.
+        $tail = rtrim($bytes, "\0\r\n ");
+        $complete = match ($type) {
+            IMAGETYPE_JPEG => str_ends_with($tail, "\xFF\xD9"),
+            IMAGETYPE_PNG => str_contains(substr($bytes, -512), "IEND\xAE\x42\x60\x82"),
+            IMAGETYPE_GIF => str_ends_with($tail, ';'),
+            default => false,
+        };
+        if (!$complete) {
+            throw new LocalizedException(__('The image file is truncated or corrupt (it does not end like a complete %1); refused.', self::TYPES[$type] ?? 'image'));
+        }
+        if (!function_exists('imagecreatefromstring')) {
+            return;
+        }
+        $limit = self::bytes((string)ini_get('memory_limit'));
+        if ($limit > 0 && $width * $height * 6 > $limit - memory_get_usage()) {
+            throw new LocalizedException(__('Image %1x%2 is too large to check within the PHP memory limit; use a smaller image.', $width, $height));
+        }
+        set_error_handler(fn(): bool => true);
+        try {
+            $image = imagecreatefromstring($bytes);
+        } catch (\Throwable) {
+            $image = false;
+        } finally {
+            restore_error_handler();
+        }
+        if ($image === false || imagesx($image) !== $width || imagesy($image) !== $height) {
+            throw new LocalizedException(__('The image file is truncated or corrupt (it cannot be decoded); refused.'));
+        }
+        imagedestroy($image);
+    }
+
+    private static function bytes(string $value): int
+    {
+        $value = trim($value);
+        if ($value === '' || $value === '-1') {
+            return -1;
+        }
+        $n = (int)$value;
+        return match (strtolower(substr($value, -1))) {
+            'g' => $n * 1073741824,
+            'm' => $n * 1048576,
+            'k' => $n * 1024,
+            default => $n,
+        };
     }
 
     public static function isPublic(string $ip): bool

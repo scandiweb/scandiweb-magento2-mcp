@@ -33,7 +33,13 @@ class FakeTarget implements TargetInterface
     public function requiredPermission(): string { return 'Magento_Catalog::products'; }
     public function getFields(): array { return ['name' => 'string', 'price' => 'price', 'enabled' => 'bool']; }
     public function load(string $ref, ?int $storeId): array { return ['label' => 'Shirt (SKU1)', 'values' => $this->values]; }
-    public function apply(string $ref, ?int $storeId, array $values): void { $this->applied++; $this->values = $values + $this->values; }
+    public ?\Throwable $throw = null;
+    public function apply(string $ref, ?int $storeId, array $values): void
+    {
+        if ($this->throw) { throw $this->throw; }
+        $this->applied++;
+        $this->values = $values + $this->values;
+    }
 }
 
 class FakeRepo extends ChangeRepository
@@ -153,7 +159,7 @@ class ChangeServiceTest extends TestCase
             $scope->assert($scope->hasStore((int)$storeId));
         });
         return new ChangeService($this->repo, new TargetPool([$this->target]), $auth, $url, $clock, $this->createMock(LoggerInterface::class),
-            $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class), $adminScope, $changeScope);
+            $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class), $adminScope, $changeScope, new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber());
     }
 
     private function propose(array $changes = ['price' => '12.5']): array
@@ -255,6 +261,32 @@ class ChangeServiceTest extends TestCase
         $this->service()->approve($id, 1, 'admin');
         $this->target->values['price'] = 99.0;
         $this->expectException(LocalizedException::class);
+        $this->service()->revert($id, 1);
+    }
+
+    public function testApplyFailureShowsMagentosScrubbedMessageNotATrace(): void
+    {
+        $id = $this->propose()['change_id'];
+        $this->target->throw = new \RuntimeException("SQLSTATE[23000]: Duplicate entry 'jane@example.com' for key 'EMAIL'\n#0 /var/www/vendor/x.php(12)");
+        try {
+            $this->service()->approve($id, 1, 'admin');
+            $this->fail('expected failure');
+        } catch (LocalizedException $e) {
+            $this->assertMatchesRegularExpression("/^Not applied: Internal error: SQLSTATE\\[23000\\]: Duplicate entry '\\[email\\]' for key 'EMAIL' \\(ref [0-9a-f]{8}\\)$/", $e->getMessage());
+        }
+        $stored = $this->repo->get($id);
+        $this->assertSame('failed', $stored['status']);
+        $this->assertStringContainsString("Duplicate entry '[email]'", $stored['error']);
+        $this->assertStringNotContainsString('jane@', $stored['error']);
+        $this->assertStringNotContainsString('#0', $stored['error']);
+    }
+
+    public function testRevertFailureShowsMagentosMessage(): void
+    {
+        $id = $this->propose()['change_id'];
+        $this->service()->approve($id, 1, 'admin');
+        $this->target->throw = new \DomainException('Unique constraint violation found');
+        $this->expectExceptionMessageMatches('/^Revert failed: Internal error: Unique constraint violation found \\(ref [0-9a-f]{8}\\)$/');
         $this->service()->revert($id, 1);
     }
 }

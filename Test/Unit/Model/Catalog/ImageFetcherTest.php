@@ -99,4 +99,55 @@ class ImageFetcherTest extends TestCase
         $this->expectExceptionMessage('JPG, PNG or GIF');
         $f->fetch('https://cdn.example.com/a.svg');
     }
+
+    private static function image(string $type): string
+    {
+        $im = imagecreatetruecolor(120, 80);
+        for ($i = 0; $i < 120; $i++) {
+            imageline($im, $i, 0, 119 - $i, 79, imagecolorallocate($im, $i * 2, 255 - $i * 2, ($i * 7) % 255));
+        }
+        ob_start();
+        match ($type) {
+            'jpg' => imagejpeg($im, null, 90),
+            'png' => imagepng($im),
+            'gif' => imagegif($im),
+        };
+        return (string)ob_get_clean();
+    }
+
+    /**
+     * @dataProvider types
+     */
+    public function testCompleteImageAcceptedTruncatedAndCorruptRefused(string $type, string $mime): void
+    {
+        $f = $this->fetcher();
+        $f->body = self::image($type);
+        $image = $f->fetch('https://cdn.example.com/a.' . $type);
+        $this->assertSame([$mime, 120, 80], [$image['mime'], $image['width'], $image['height']]);
+
+        $n = strlen($f->body);
+        $whole = $f->body;
+        $broken = [
+            'truncated' => substr($whole, 0, (int)($n * 0.6)),
+            'corrupt middle' => substr($whole, 0, (int)($n * 0.5)) . str_repeat("\x00\xFF\x13\x7A", (int)($n * 0.05)) . substr($whole, (int)($n * 0.7)),
+        ];
+        if ($type === 'gif') {
+            unset($broken['corrupt middle']); // GD decodes damaged GIF pixel data without an error; only truncation is caught
+        }
+        foreach ($broken as $case => $bytes) {
+            $f->body = $bytes;
+            $this->assertNotFalse(@getimagesizefromstring($bytes), $case . ': header still looks valid');
+            try {
+                $f->fetch('https://cdn.example.com/a.' . $type);
+                $this->fail($case . ' ' . $type . ' accepted');
+            } catch (LocalizedException $e) {
+                $this->assertStringContainsString('truncated or corrupt', $e->getMessage(), $case);
+            }
+        }
+    }
+
+    public static function types(): array
+    {
+        return ['jpg' => ['jpg', 'image/jpeg'], 'png' => ['png', 'image/png'], 'gif' => ['gif', 'image/gif']];
+    }
 }
