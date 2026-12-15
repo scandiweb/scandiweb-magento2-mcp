@@ -36,7 +36,8 @@ class CustomerSearch extends AbstractReadTool implements RoleScopedToolInterface
 
     public function aiGuidance(): string
     {
-        return 'Find customer accounts by exact email, customer group, website or registration date. Newest first. Names and emails are masked unless the admin role may see personal data.';
+        return 'Find customer accounts by exact email, customer group, website or registration date. Newest first. Names and emails are masked unless the admin role may see personal data; '
+            . 'without that permission the email filter is refused.';
     }
 
     public function argumentsSchema(): array
@@ -44,7 +45,7 @@ class CustomerSearch extends AbstractReadTool implements RoleScopedToolInterface
         return [
             'type' => 'object',
             'properties' => [
-                'email' => ['type' => 'string', 'maxLength' => 255, 'description' => 'Exact email address.'],
+                'email' => ['type' => 'string', 'maxLength' => 255, 'description' => 'Exact email address. Needs the personal data permission.'],
                 'group_id' => ['type' => 'integer', 'minimum' => 0],
                 'website_id' => ['type' => 'integer', 'minimum' => 0],
                 'created_from' => ['type' => 'string', 'maxLength' => 19, 'format' => 'datetime', 'description' => 'YYYY-MM-DD'],
@@ -60,6 +61,9 @@ class CustomerSearch extends AbstractReadTool implements RoleScopedToolInterface
 
     public function invoke(array $arguments): ToolOutcome
     {
+        if (($arguments['email'] ?? '') !== '' && !$this->pii->canSeePii()) {
+            return ToolOutcome::fail('Your admin role may not see personal data (' . PiiMasker::RESOURCE . '), so it cannot search customers by email address.');
+        }
         $filters = [];
         foreach (['email', 'group_id', 'website_id'] as $field) {
             if (isset($arguments[$field]) && $arguments[$field] !== '') {

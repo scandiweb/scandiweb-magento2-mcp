@@ -63,7 +63,7 @@ class CouponUsage implements RoleScopedToolInterface
     public function invoke(array $arguments): ToolOutcome
     {
         $storeIds = $this->report->storeIds($arguments);
-        $period = $this->report->period($arguments['period'] ?? null);
+        $period = $this->report->period($arguments['period'] ?? null, 'last_30_days', $storeIds);
         $by = $arguments['by'] ?? 'both';
         $limit = (int)($arguments['limit'] ?? 50);
         $c = $this->report->connection();
@@ -83,6 +83,11 @@ class CouponUsage implements RoleScopedToolInterface
             if (isset($arguments['code'])) {
                 $select->where('so.coupon_code = ?', $arguments['code']);
             }
+            if (isset($arguments['rule_id'])) {
+                $select->where('so.coupon_code IN ?', $this->promo->hasCartRules()
+                    ? $c->select()->from($this->report->table('salesrule_coupon'), ['code'])->where('rule_id = ?', (int)$arguments['rule_id'])
+                    : new Expression('(NULL)'));
+            }
             $rows = $c->fetchAll($select);
             $owners = [];
             if ($rows && $this->promo->hasCartRules()) {
@@ -92,9 +97,6 @@ class CouponUsage implements RoleScopedToolInterface
             $coupons = [];
             foreach (array_slice($rows, 0, $limit) as $r) {
                 $ruleId = isset($owners[$r['code']]) ? (int)$owners[$r['code']] : null;
-                if (isset($arguments['rule_id']) && $ruleId !== (int)$arguments['rule_id']) {
-                    continue;
-                }
                 $ruleIds[] = $ruleId;
                 $coupons[] = ['code' => $r['code'], 'rule_id' => $ruleId, 'rule_name' => $r['rule_name']] + $this->money($r);
             }

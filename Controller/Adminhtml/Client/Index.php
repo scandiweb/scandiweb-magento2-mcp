@@ -66,7 +66,7 @@ class Index extends Action implements HttpGetActionInterface, HttpPostActionInte
                 case 'scopes':
                     $scopes = array_values(array_filter([(string)($post['scope_read'] ?? ''), (string)($post['scope_write'] ?? '')]));
                     $this->clients->setScopes((string)$post['client_id'], $scopes);
-                    $this->messageManager->addSuccessMessage(__('Scopes saved. Existing connections keep their old scope until the user signs in again.'));
+                    $this->messageManager->addSuccessMessage(__('Scopes saved. Removed scopes stop working for existing connections at their next token refresh (within the access token lifetime); added scopes apply after the user connects again.'));
                     break;
                 case 'revoke_client':
                     $this->clients->revoke((string)$post['client_id']);
@@ -133,7 +133,7 @@ class Index extends Action implements HttpGetActionInterface, HttpPostActionInte
             '<input type="hidden" name="do" value="create"><table>'
             . '<tr><th>Name</th><td><input name="name" required style="width:60%" placeholder="Claude"></td></tr>'
             . '<tr><th>Redirect URIs</th><td><textarea name="redirect_uris" rows="3" style="width:60%" placeholder="https://claude.ai/api/mcp/auth_callback"></textarea><br><small>Exact URLs, one per line. https only (http only for localhost).</small></td></tr>'
-            . '<tr><th>Client ID</th><td><input name="client_id" style="width:40%" placeholder="(random)"></td></tr>'
+            . '<tr><th>Client ID</th><td><input name="client_id" maxlength="64" style="width:40%" placeholder="(random)"></td></tr>'
             . '<tr><th>May request</th><td><label><input type="checkbox" name="scope_read" value="mcp:read" checked> read</label> <label><input type="checkbox" name="scope_write" value="mcp:write"> write (changes still need approval)</label></td></tr>'
             . '</table><p><button type="submit">Create client</button></p>'
         );

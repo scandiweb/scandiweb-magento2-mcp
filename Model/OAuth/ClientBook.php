@@ -4,11 +4,13 @@ declare(strict_types=1);
 namespace Scandiweb\Mcp\Model\OAuth;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Adapter\DuplicateException;
 use Magento\Framework\Exception\LocalizedException;
 
 class ClientBook
 {
     private const TABLE = 'scandiweb_mcp_client';
+    private const MAX_ID_LENGTH = 64;
 
     public function __construct(
         private readonly ResourceConnection $resource,
@@ -45,15 +47,38 @@ class ClientBook
             }
         }
         $scopes = array_values(array_intersect(Urls::SCOPES, $scopes)) ?: ['mcp:read'];
-        $clientId = $clientId ?: 'smcp-client-' . bin2hex(random_bytes(12));
+        $clientId = $clientId !== null && trim($clientId) !== '' ? $this->validateCustomId(trim($clientId)) : 'smcp-client-' . bin2hex(random_bytes(12));
 
-        $this->resource->getConnection()->insert($this->table(), [
-            'client_id' => $clientId,
-            'name' => $name,
-            'redirect_uris' => json_encode($redirectUris, JSON_UNESCAPED_SLASHES),
-            'allowed_scopes' => implode(' ', $scopes),
-            'created_by' => $createdBy,
-        ]);
+        try {
+            $this->resource->getConnection()->insert($this->table(), [
+                'client_id' => $clientId,
+                'name' => $name,
+                'redirect_uris' => json_encode($redirectUris, JSON_UNESCAPED_SLASHES),
+                'allowed_scopes' => implode(' ', $scopes),
+                'created_by' => $createdBy,
+            ]);
+        } catch (DuplicateException) {
+            throw new LocalizedException(__('A client with client_id "%1" already exists.', $clientId));
+        }
+        return $clientId;
+    }
+
+    /**
+     * A URL id would always be read as a metadata-URL (CIMD) client, and "cimd-" ids belong to those,
+     * so a registered client with either could never sign in.
+     */
+    private function validateCustomId(string $clientId): string
+    {
+        if (str_contains($clientId, '://') || str_starts_with($clientId, 'cimd-')) {
+            throw new LocalizedException(__('client_id cannot be a URL or start with "cimd-"; use a plain id such as "claude-desktop".'));
+        }
+        if (strlen($clientId) > self::MAX_ID_LENGTH || !preg_match('/^[A-Za-z0-9._~-]+$/', $clientId)) {
+            throw new LocalizedException(__('client_id may use only letters, digits and . _ ~ - (max %1 characters).', self::MAX_ID_LENGTH));
+        }
+        $connection = $this->resource->getConnection();
+        if ($connection->fetchOne($connection->select()->from($this->table(), ['client_id'])->where('client_id = ?', $clientId)) !== false) {
+            throw new LocalizedException(__('A client with client_id "%1" already exists.', $clientId));
+        }
         return $clientId;
     }
 
@@ -65,7 +90,7 @@ class ClientBook
         if ($this->cimd->isCimdId($clientId)) {
             return $this->getCimd($clientId);
         }
-        if ($clientId === '' || strlen($clientId) > 64) {
+        if ($clientId === '' || strlen($clientId) > self::MAX_ID_LENGTH) {
             return null;
         }
         $connection = $this->resource->getConnection();
@@ -113,7 +138,7 @@ class ClientBook
     }
 
     /**
-     * New scopes apply to new logins only; existing tokens keep the scope they were issued with.
+     * Added scopes apply to new logins only; removed ones are dropped from existing connections at their next refresh.
      *
      * @param string[] $scopes
      */

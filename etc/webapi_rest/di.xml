@@ -20,6 +20,9 @@
     <type name="Magento\Framework\Webapi\Rest\Response\RendererFactory">
         <plugin name="scandiweb_mcp_json_renderer" type="Scandiweb\Mcp\Plugin\Webapi\JsonRendererForMcp"/>
     </type>
+    <type name="Magento\Framework\Webapi\Rest\RequestValidatorInterface">
+        <plugin name="scandiweb_mcp_cors_preflight" type="Scandiweb\Mcp\Plugin\Webapi\CorsPreflightForMcp"/>
+    </type>
     <type name="Magento\Framework\Webapi\Rest\Request">
         <plugin name="scandiweb_mcp_lenient_body" type="Scandiweb\Mcp\Plugin\Webapi\LenientBodyForMcp" sortOrder="1"/>
     </type>

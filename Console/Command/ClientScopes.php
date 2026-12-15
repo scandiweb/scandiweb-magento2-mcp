@@ -32,7 +32,7 @@ class ClientScopes extends Command
             return Command::FAILURE;
         }
         $output->writeln('Scopes now: ' . implode(' ', $this->clients->get($clientId)['allowed_scopes']));
-        $output->writeln('Existing tokens keep their old scope; the user must sign in again to get the new one.');
+        $output->writeln('Removed scopes stop working for existing connections at their next token refresh (within the access token lifetime); added scopes apply after the user connects again.');
         return Command::SUCCESS;
     }
 }

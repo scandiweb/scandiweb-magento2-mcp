@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Test\Unit\Model\Change\Target;
 
-use Magento\Catalog\Api\CategoryManagementInterface;
 use Magento\Catalog\Api\CategoryRepositoryInterface;
 use Magento\Catalog\Api\Data\CategoryInterfaceFactory;
 use Magento\Catalog\Model\Category;
@@ -31,11 +30,19 @@ class CategoryTargetsTest extends TestCase
     private array $deleted = [];
     private array $moves = [];
     private array $storeValues = [];
+    /** code => attribute, as the category resource lists them */
+    private array $attributes = [];
+    private array $saved = [];
 
     private function category(array $data = []): Category
     {
-        $c = $this->getMockBuilder(Category::class)->disableOriginalConstructor()->onlyMethods(['setStoreId'])->getMock();
+        $c = $this->getMockBuilder(Category::class)->disableOriginalConstructor()->onlyMethods(['setStoreId', 'move', 'setCustomAttribute', 'getCustomAttribute'])->getMock();
         $c->method('setStoreId')->willReturnCallback(fn($id) => $c->setData('store_id', $id));
+        $c->method('setCustomAttribute')->willReturnCallback(fn($code, $value) => $c->setData($code, $value));
+        $c->method('move')->willReturnCallback(function ($parentId, $afterId) use ($c) {
+            $this->moves[] = [(int)$c->getId(), $parentId, $afterId];
+            return $c;
+        });
         $c->setData($data);
         return $c;
     }
@@ -51,6 +58,8 @@ class CategoryTargetsTest extends TestCase
             return $resource;
         });
         $resource->method('getProductCount')->willReturnCallback(fn() => $this->products);
+        $resource->method('loadAllAttributes')->willReturnSelf();
+        $resource->method('getAttributesByCode')->willReturnCallback(fn() => $this->attributes);
         $collections = $this->createMock(CollectionFactory::class);
         $collections->method('create')->willReturnCallback(function () {
             $filter = null;
@@ -87,6 +96,12 @@ class CategoryTargetsTest extends TestCase
             $c->setId($id);
             return $c;
         });
+        $repo->method('save')->willReturnCallback(function ($c) {
+            $this->saved = $c->getData();
+            $this->rows[77] = ['entity_id' => 77, 'level' => 3, 'path' => '1/2/10/77', 'position' => 9] + $c->getData();
+            $c->setId(77);
+            return $c;
+        });
         $repo->method('deleteByIdentifier')->willReturnCallback(function ($id) {
             $this->deleted[] = $id;
             return true;
@@ -99,12 +114,7 @@ class CategoryTargetsTest extends TestCase
     private function move(): CategoryMoveTarget
     {
         [$factory, $resource, $collections, $scope] = $this->deps();
-        $management = $this->createMock(CategoryManagementInterface::class);
-        $management->method('move')->willReturnCallback(function (...$args) {
-            $this->moves[] = $args;
-            return true;
-        });
-        return new CategoryMoveTarget($management, $factory, $resource, $collections, $scope);
+        return new CategoryMoveTarget($factory, $resource, $collections, $scope);
     }
 
     public function testCreateChecksUrlKeyAndSiblings(): void
@@ -127,6 +137,40 @@ class CategoryTargetsTest extends TestCase
         $this->assertStringContainsString('Revert deletes the category', implode(' ', $p['payload']['what_happens']));
         $this->expectExceptionMessage('No category with id 99');
         $this->create()->prepare(['name' => 'X', 'parent_id' => 99]);
+    }
+
+    private function attribute(array $data): DataObject
+    {
+        return new DataObject($data + ['is_required' => 1, 'is_visible' => 1, 'backend_type' => 'int', 'default_value' => null]);
+    }
+
+    public function testRequiredStoreAttributesAreFilledAndShownOrRefused(): void
+    {
+        $this->attributes = [
+            'name' => $this->attribute(['frontend_label' => 'Name', 'backend_type' => 'varchar']),
+            'default_sort_by' => $this->attribute(['frontend_label' => 'Default Sort', 'frontend_input' => 'select']),
+            'include_in_parent_subcategory_slider' => $this->attribute(['frontend_label' => 'Include in Parent Subcategory Slider',
+                'frontend_input' => 'select', 'source_model' => 'Magento\\Eav\\Model\\Entity\\Attribute\\Source\\Boolean']),
+            'enable_subcategory_slider' => $this->attribute(['frontend_label' => 'Enable Subcategory Slider', 'frontend_input' => 'boolean']),
+            'theme_layout' => $this->attribute(['frontend_label' => 'Theme Layout', 'frontend_input' => 'select', 'default_value' => '2']),
+            'optional' => $this->attribute(['frontend_label' => 'Optional', 'is_required' => 0]),
+            'hidden_flag' => $this->attribute(['frontend_label' => 'Hidden', 'is_visible' => 0]),
+            'children_count' => $this->attribute(['backend_type' => 'static']),
+        ];
+        $p = $this->create()->prepare(['name' => 'Kids', 'parent_id' => 10]);
+        $this->assertSame(['include_in_parent_subcategory_slider', 'enable_subcategory_slider', 'theme_layout'], array_keys($p['payload']['params']['fill']));
+        $text = implode(' ', $p['payload']['what_happens']);
+        $this->assertStringContainsString('Include in Parent Subcategory Slider (include_in_parent_subcategory_slider) = No', $text);
+        $this->assertStringContainsString('Theme Layout (theme_layout) = "2" (its default)', $text);
+
+        $this->create()->execute(json_decode((string)json_encode($p['payload']), true));
+        $this->assertSame(0, $this->saved['include_in_parent_subcategory_slider']);
+        $this->assertSame(0, $this->saved['enable_subcategory_slider']);
+        $this->assertSame('2', $this->saved['theme_layout']);
+
+        $this->attributes['banner_text'] = $this->attribute(['frontend_label' => 'Banner Text', 'frontend_input' => 'text', 'backend_type' => 'varchar']);
+        $this->expectExceptionMessage('cannot set: "Banner Text" (banner_text)');
+        $this->create()->prepare(['name' => 'Kids', 'parent_id' => 10]);
     }
 
     public function testRevertDeletesOnlyAnUnchangedEmptyCategory(): void
@@ -190,9 +234,32 @@ class CategoryTargetsTest extends TestCase
         }
         $this->assertStringContainsString('URL path', $t->check(['parent_id' => 10, 'after_id' => 12], ['parent_id' => 10])[0]);
 
-        $t->apply('11', null, ['parent_id' => 10]);
-        $this->assertSame([[11, 10, 10]], $this->moves, 'missing after_id keeps the current one');
+        $t->apply('11', null, ['parent_id' => 10, 'after_id' => 12]);
+        $this->assertSame([[11, 10, 12]], $this->moves);
+        $this->moves = [];
+        $t->apply('11', null, ['after_id' => 0]);
+        $this->assertSame([[11, 2, 0]], $this->moves, 'missing parent_id keeps the current one');
+        try {
+            $t->apply('11', null, ['parent_id' => 10]);
+            $this->fail('after_id of the old parent used under the new one');
+        } catch (LocalizedException $e) {
+            $this->assertStringContainsString('is not a subcategory of #10', $e->getMessage());
+        }
         $this->expectExceptionMessage('root categories cannot be moved');
         $t->load('2', null);
+    }
+
+    public function testMoveUsesTheGivenSiblingEvenWhenItHasTheHigherIdAndRevertRestoresThePlace(): void
+    {
+        // Core CategoryManagement::move swaps after_id for the last child when after_id is the larger id: 20 > 11 here.
+        $this->rows[20] = ['entity_id' => 20, 'name' => 'Sale', 'level' => 2, 'path' => '1/2/20', 'parent_id' => 2, 'position' => 0];
+        $t = $this->move();
+        $before = $t->load('10', null)['values'];
+        $this->assertSame(['parent_id' => 2, 'after_id' => 20], $before);
+        $t->apply('10', null, ['parent_id' => 2, 'after_id' => 11]);
+        $this->rows[10]['position'] = 3;
+        $this->assertSame(['parent_id' => 2, 'after_id' => 11], $t->load('10', null)['values']);
+        $t->apply('10', null, $before);
+        $this->assertSame([[10, 2, 11], [10, 2, 20]], $this->moves);
     }
 }

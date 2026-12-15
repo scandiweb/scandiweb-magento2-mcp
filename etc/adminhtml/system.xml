@@ -73,7 +73,7 @@
                 <label>Security</label>
                 <field id="browser_origins" translate="label comment" type="textarea" sortOrder="10" showInDefault="1">
                     <label>Web pages that may call the connector</label>
-                    <comment>Origins such as https://claude.ai, one per line. Empty = calls from web pages are refused. AI desktop apps and servers send no Origin header and are not checked here.</comment>
+                    <comment>Origins such as https://app.example.com, one per line. Listed pages may call the connector from the browser: they get CORS headers for exactly their origin (never *, no cookies). Empty = calls from web pages are refused. AI desktop apps and servers send no Origin header and are not checked here.</comment>
                 </field>
                 <field id="cimd_enabled" translate="label comment" type="select" sortOrder="15" showInDefault="1">
                     <label>Allow AI clients that sign in with a metadata URL (CIMD)</label>

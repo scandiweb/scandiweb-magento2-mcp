@@ -36,7 +36,8 @@ class Gallery
         private readonly MediaConfig $mediaConfig,
         private readonly Filesystem $filesystem,
         private readonly CatalogScope $scope,
-        private readonly Processor $processor
+        private readonly Processor $processor,
+        private readonly ProductPageCache $pageCache
     ) {
     }
 
@@ -97,6 +98,7 @@ class Gallery
         }
         $data = array_map(fn($file) => $file ?? 'no_selection', $roles);
         $this->scope->run(fn() => $this->productAction->updateAttributes([$productId], $data, 0));
+        $this->pageCache->clean([$productId]);
     }
 
     /**

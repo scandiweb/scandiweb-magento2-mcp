@@ -22,7 +22,7 @@ class RequestProcessorTest extends TestCase
     private string $body = '';
     private bool $disabledByPolicy = false;
 
-    private function processor(bool $enabled = true, ?array $identity = ['token_id' => 1], int $wait = 0, bool $originOk = true): RequestProcessor
+    private function processor(bool $enabled = true, ?array $identity = ['token_id' => 1], int $wait = 0, bool $originOk = true, ?OriginGuard $guard = null): RequestProcessor
     {
         $response = $this->createMock(Response::class);
         $response->method('setHttpResponseCode')->willReturnCallback(function ($c) use ($response) {
@@ -39,8 +39,10 @@ class RequestProcessorTest extends TestCase
         });
         $config = $this->createMock(Config::class);
         $config->method('isServerEnabled')->willReturn($enabled);
-        $origin = $this->createMock(OriginGuard::class);
-        $origin->method('permits')->willReturn($originOk);
+        $origin = $guard ?? $this->createMock(OriginGuard::class);
+        if (!$guard) {
+            $origin->method('permits')->willReturn($originOk);
+        }
         $ctx = $this->createMock(McpTokenUserContext::class);
         $ctx->method('getIdentity')->willReturn($identity);
         $limiter = $this->createMock(RateLimiter::class);
@@ -55,14 +57,63 @@ class RequestProcessorTest extends TestCase
         return new RequestProcessor($response, $config, $origin, $ctx, $limiter, $handler, $urls, $this->createMock(RemoteAddress::class), $policy);
     }
 
-    private function request(string $path = '/V1/mcp', bool $post = true, string $body = '{"jsonrpc":"2.0","id":1,"method":"ping"}', string $auth = ''): Request
+    private function request(string $path = '/V1/mcp', bool $post = true, string $body = '{"jsonrpc":"2.0","id":1,"method":"ping"}', string $auth = '', string $origin = '', string $method = ''): Request
     {
         $request = $this->createMock(Request::class);
         $request->method('getPathInfo')->willReturn($path);
         $request->method('isPost')->willReturn($post);
+        $request->method('getMethod')->willReturn($method ?: ($post ? 'POST' : 'GET'));
         $request->method('getContent')->willReturn($body);
-        $request->method('getHeader')->willReturnCallback(fn($h) => $h === 'Authorization' ? $auth : false);
+        $request->method('getHeader')->willReturnCallback(fn($h) => match ($h) {
+            'Authorization' => $auth,
+            'Origin' => $origin ?: false,
+            default => false,
+        });
         return $request;
+    }
+
+    private function guard(): OriginGuard
+    {
+        $config = $this->createMock(Config::class);
+        $config->method('getBrowserOrigins')->willReturn(['https://app.example']);
+        return new OriginGuard($config);
+    }
+
+    public function testPreflightFromAListedOriginIsAnswered(): void
+    {
+        $this->processor(guard: $this->guard())->process($this->request(post: false, origin: 'https://app.example', method: 'OPTIONS'));
+
+        $this->assertSame(204, $this->status);
+        $this->assertSame('https://app.example', $this->headers['Access-Control-Allow-Origin']);
+        $this->assertSame('Origin', $this->headers['Vary']);
+        $this->assertStringContainsString('Authorization', $this->headers['Access-Control-Allow-Headers']);
+        $this->assertStringContainsString('POST', $this->headers['Access-Control-Allow-Methods']);
+        $this->assertArrayNotHasKey('Access-Control-Allow-Credentials', $this->headers);
+    }
+
+    public function testPreflightFromAnUnlistedOriginIsRefusedWithoutCorsHeaders(): void
+    {
+        $this->processor(guard: $this->guard())->process($this->request(post: false, origin: 'https://evil.test', method: 'OPTIONS'));
+
+        $this->assertSame(403, $this->status);
+        $this->assertArrayNotHasKey('Access-Control-Allow-Origin', $this->headers);
+    }
+
+    public function testResponsesToAListedOriginCarryCorsHeaders(): void
+    {
+        $this->processor(guard: $this->guard())->process($this->request(origin: 'https://app.example'));
+
+        $this->assertSame(200, $this->status);
+        $this->assertSame('https://app.example', $this->headers['Access-Control-Allow-Origin']);
+        $this->assertArrayNotHasKey('Access-Control-Allow-Methods', $this->headers);
+    }
+
+    public function testNoOriginGetsNoCorsHeaders(): void
+    {
+        $this->processor(guard: $this->guard())->process($this->request());
+
+        $this->assertSame(200, $this->status);
+        $this->assertArrayNotHasKey('Access-Control-Allow-Origin', $this->headers);
     }
 
     public function testCanProcessOnlyMcpPath(): void
@@ -70,6 +121,16 @@ class RequestProcessorTest extends TestCase
         $this->assertTrue($this->processor()->canProcess($this->request('/V1/mcp')));
         $this->assertFalse($this->processor()->canProcess($this->request('/V1/products')));
         $this->assertFalse($this->processor()->canProcess($this->request('/V1/mcpx')));
+        $this->assertFalse($this->processor()->canProcess($this->request('/V1/products/SKU/links/V1/mcp')));
+    }
+
+    public function testEndpointPathAcceptsOnlyKnownStoreCodePrefixes(): void
+    {
+        $this->assertTrue(RequestProcessor::isEndpointPath('/V1/mcp/'));
+        $this->assertTrue(RequestProcessor::isEndpointPath('/default/V1/mcp', ['default']));
+        $this->assertFalse(RequestProcessor::isEndpointPath('/default/V1/mcp'));
+        $this->assertFalse(RequestProcessor::isEndpointPath('/V1/products/SKU/links/V1/mcp', ['V1', 'default']));
+        $this->assertFalse(RequestProcessor::isEndpointPath('/async/V1/mcp', ['default']));
     }
 
     public function testDisabledIs404(): void

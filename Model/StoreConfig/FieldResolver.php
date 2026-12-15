@@ -3,10 +3,12 @@ declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Model\StoreConfig;
 
+use Magento\Config\Model\Config\Reader\Source\Deployed\SettingChecker;
 use Magento\Config\Model\Config\Structure;
 use Magento\Config\Model\Config\Structure\Element\AbstractComposite;
 use Magento\Config\Model\Config\Structure\Element\Field;
 use Magento\Config\Model\Config\TypePool;
+use Magento\Framework\App\Config\ScopeCodeResolver;
 
 /**
  * What a config path is (from system.xml) and whether the AI may read or change it.
@@ -21,8 +23,22 @@ class FieldResolver
      */
     public function __construct(
         private readonly Structure $structure,
-        private readonly TypePool $typePool
+        private readonly TypePool $typePool,
+        private readonly SettingChecker $settingChecker,
+        private readonly ScopeCodeResolver $scopeCodes
     ) {
+    }
+
+    /**
+     * A value set in app/etc/env.php, config.php or an environment variable wins over the database, as in the admin
+     * (the field is greyed out there).
+     */
+    public function lockedReason(string $path, string $scope, int $scopeId): ?string
+    {
+        $code = $scope === 'default' ? null : (string)$this->scopeCodes->resolve($scope, $scopeId);
+        return $this->settingChecker->isReadOnly($path, $scope, $code)
+            ? 'Locked in app/etc/env.php, app/etc/config.php or an environment variable; a change here would have no effect.'
+            : null;
     }
 
     /**

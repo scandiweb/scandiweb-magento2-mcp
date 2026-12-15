@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Model\Change\Target;
 
-use Magento\Catalog\Api\CategoryManagementInterface;
 use Magento\Catalog\Api\Data\CategoryInterfaceFactory;
 use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\ResourceModel\Category as CategoryResource;
@@ -13,8 +12,9 @@ use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Change\CheckingTargetInterface;
 
 /**
- * Where a category sits: its parent and the sibling it comes after (0 = first). Applied with
- * CategoryManagementInterface::move (REST PUT /V1/categories/:id/move), so Revert moves it back to the same place.
+ * Where a category sits: its parent and the sibling it comes after (0 = first). Applied with the category model's
+ * move(), the call behind CategoryManagementInterface::move: that API replaces after_id with the last child when after_id
+ * is the larger id, so the category would land elsewhere and Revert could not put it back.
  */
 class CategoryMoveTarget implements CheckingTargetInterface
 {
@@ -25,7 +25,6 @@ class CategoryMoveTarget implements CheckingTargetInterface
     private int $loadedId = 0;
 
     public function __construct(
-        private readonly CategoryManagementInterface $categoryManagement,
         private readonly CategoryInterfaceFactory $categoryFactory,
         private readonly CategoryResource $categoryResource,
         private readonly CategoryCollectionFactory $collectionFactory,
@@ -95,7 +94,9 @@ class CategoryMoveTarget implements CheckingTargetInterface
         $current = $this->load($ref, null)['values'];
         $parentId = (int)($values['parent_id'] ?? $current['parent_id']);
         $afterId = (int)($values['after_id'] ?? $current['after_id']);
-        $this->scope->run(fn() => $this->categoryManagement->move((int)$ref, $parentId, $afterId));
+        $this->check(['parent_id' => $parentId, 'after_id' => $afterId], []);
+        $category = $this->category((int)$ref);
+        $this->scope->run(fn() => $category->move($parentId, $afterId));
     }
 
     /**

@@ -36,7 +36,7 @@ class SnowdogNodeUpdate extends AbstractProposeTool implements RequirementsAware
 
     public function aiGuidance(): string
     {
-        return 'Proposes a change to one Snowdog menu item (node_id from snowdog_menu_get): title, content (the category/product/page id or URL), '
+        return 'Proposes a change to one Snowdog menu item (node_id from snowdog_menu_get): title, content (category/product id, CMS page/block identifier or id, stored as the identifier, or the URL, by the item type), '
             . 'CSS classes, open in new tab, enabled, position, parent_id (moves it with its children; 0 = top level). '
             . 'Nothing changes until a human approves; Revert puts the old values back.';
     }

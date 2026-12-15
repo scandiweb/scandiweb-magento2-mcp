@@ -7,8 +7,11 @@ use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product\Action as ProductAction;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\ResourceModel\Product as ProductResource;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Scandiweb\Mcp\Model\Catalog\CatalogScope;
+use Scandiweb\Mcp\Model\Catalog\ProductPageCache;
 use Scandiweb\Mcp\Model\Change\CheckingTargetInterface;
 use Scandiweb\Mcp\Model\Change\MultiApplyTargetInterface;
 use Scandiweb\Mcp\Model\Change\ValidatingTargetInterface;
@@ -17,12 +20,15 @@ use Scandiweb\Mcp\Model\Config;
 /**
  * Applies through Product\Action::updateAttributes (the admin "Update attributes" path): only the listed
  * attributes are written, in the given store scope, and indexers/caches are notified. A full repository save
- * in store scope would copy every attribute into that store.
+ * in store scope would copy every attribute into that store. updateAttributes does not rebuild URL rewrites, so
+ * url_key (All Store Views only) is saved alone through the product resource in store 0, like the admin product form,
+ * with a 301 from the old URL when the store's "Create Permanent Redirect" setting is on.
  */
 class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterface, MultiApplyTargetInterface
 {
     private const FIELDS = [
         'name' => 'string',
+        'url_key' => 'text',
         'price' => 'price',
         'special_price' => 'price',
         'special_from_date' => 'date',
@@ -35,12 +41,18 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         'meta_keyword' => 'text',
     ];
 
+    /** The product of the last load(): check() runs right after it in ChangeService::propose(). */
+    private int $loadedId = 0;
+
     public function __construct(
         private readonly ProductRepositoryInterface $productRepository,
         private readonly ProductAction $productAction,
         private readonly ProductAttributeRules $attributeRules,
         private readonly Config $config,
-        private readonly ProductResource $productResource
+        private readonly ProductResource $productResource,
+        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly CatalogScope $scope,
+        private readonly ProductPageCache $pageCache
     ) {
     }
 
@@ -71,6 +83,13 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
 
     public function validateValue(string $field, mixed $value): mixed
     {
+        if ($field === 'url_key') {
+            $value = strtolower(trim((string)$value));
+            if (!preg_match(CategoryTarget::URL_KEY_PATTERN, $value)) {
+                throw new LocalizedException(__('url_key may only contain a-z and 0-9, with single "-" between them (e.g. "blue-summer-dress"), and cannot be empty.'));
+            }
+            return $value;
+        }
         $rule = isset(self::FIELDS[$field]) ? null : $this->attributeRules->resolve($field);
         if (!is_array($rule) || $rule['kind'] !== 'option' || $value === null || $value === '') {
             return $value;
@@ -92,6 +111,9 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         $to = $resulting['special_to_date'] ?? null;
         if ($from !== null && $to !== null && $to < $from && (isset($changed['special_from_date']) || isset($changed['special_to_date']))) {
             throw new LocalizedException(__('special_to_date (%1) is before special_from_date (%2).', $to, $from));
+        }
+        if (isset($changed['url_key']) && $changed['url_key'] !== '' && $this->urlKeyTaken((string)$changed['url_key'])) {
+            throw new LocalizedException(__('Another product or category already uses the URL "%1".', $changed['url_key']));
         }
         $warnings = [];
         $price = $resulting['price'] ?? null;
@@ -116,6 +138,7 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         } catch (NoSuchEntityException) {
             throw new LocalizedException(__('No product with SKU "%1".', $ref));
         }
+        $this->loadedId = (int)$product->getId();
         $values = [];
         foreach ($this->getFields() as $field => $kind) {
             $value = $field === 'enabled' ? (int)$product->getStatus() === Status::STATUS_ENABLED : $product->getData($field);
@@ -126,12 +149,23 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
 
     public function apply(string $ref, ?int $storeId, array $values): void
     {
+        if ($storeId && array_key_exists('url_key', $values)) {
+            throw new LocalizedException(__('URL keys can only be changed for All Store Views (without store_id) here.'));
+        }
         $product = $this->productRepository->get($ref, false, $storeId ?? 0, true);
+        if (array_key_exists('url_key', $values)) {
+            $this->saveUrlKey($ref, $values['url_key']);
+            unset($values['url_key']);
+        }
+        if (!$values) {
+            return;
+        }
         $data = $this->attributeData($values);
         $this->productAction->updateAttributes([(int)$product->getId()], $data, $storeId ?? 0);
         if ($storeId) {
             $this->dropEmptyStoreValues($product, array_keys(array_filter($data, fn($v) => $v === null)), $storeId);
         }
+        $this->pageCache->clean([(int)$product->getId()]);
     }
 
     /**
@@ -144,7 +178,7 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         foreach ($valuesByRef as $ref => $values) {
             $ref = (string)$ref;
             $data = $this->attributeData($values);
-            if (!isset($ids[$ref]) || ($storeId && in_array(null, $data, true))) {
+            if (!isset($ids[$ref]) || array_key_exists('url_key', $values) || ($storeId && in_array(null, $data, true))) {
                 $this->apply($ref, $storeId, $values);
                 continue;
             }
@@ -155,6 +189,40 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         foreach ($groups as $group) {
             $this->productAction->updateAttributes($group['ids'], $group['data'], $storeId ?? 0);
         }
+        $this->pageCache->clean(array_merge([], ...array_column($groups, 'ids')));
+    }
+
+    /**
+     * A resource save in store 0 writes only the changed values there and runs the save events (URL rewrites, index,
+     * cache), as the admin product form does.
+     */
+    private function saveUrlKey(string $ref, mixed $urlKey): void
+    {
+        $this->scope->run(function () use ($ref, $urlKey) {
+            /** @var \Magento\Catalog\Model\Product $product */
+            $product = $this->productRepository->get($ref, true, 0, true);
+            $product->setData('save_rewrites_history', $this->scopeConfig->isSetFlag(CategoryTarget::SAVE_REWRITES_HISTORY));
+            $product->setUrlKey($urlKey);
+            $this->productResource->save($product);
+        });
+    }
+
+    /**
+     * Magento keeps product URLs unique, not URL keys: a configurable's hidden children often share its key. So the
+     * check looks for a live URL of another product or category under this key, with or without the URL suffix.
+     */
+    private function urlKeyTaken(string $urlKey): bool
+    {
+        $connection = $this->productResource->getConnection();
+        $select = $connection->select()
+            ->from($this->productResource->getTable('url_rewrite'), ['url_rewrite_id'])
+            ->where($connection->quoteInto('request_path = ?', $urlKey) . ' OR ' . $connection->quoteInto('request_path LIKE ?', $urlKey . '.%'))
+            ->where('redirect_type = ?', 0)
+            ->limit(1);
+        if ($this->loadedId) {
+            $select->where("NOT (entity_type = 'product' AND entity_id = ?)", $this->loadedId);
+        }
+        return (bool)$connection->fetchOne($select);
     }
 
     private function attributeData(array $values): array

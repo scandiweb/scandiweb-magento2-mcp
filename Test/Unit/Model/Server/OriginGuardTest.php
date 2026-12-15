@@ -21,4 +21,18 @@ class OriginGuardTest extends TestCase
         $this->assertFalse($guard->permits('https://evil.test'));
         $this->assertFalse($guard->permits('https://claude.ai.evil.test'));
     }
+
+    public function testCorsHeadersOnlyForListedOrigins(): void
+    {
+        $config = $this->createMock(Config::class);
+        $config->method('getBrowserOrigins')->willReturn(['https://claude.ai']);
+        $guard = new OriginGuard($config);
+
+        $this->assertSame([], $guard->corsHeaders(null));
+        $this->assertSame([], $guard->corsHeaders('https://evil.test', true));
+        $headers = $guard->corsHeaders('https://claude.ai', true);
+        $this->assertSame('https://claude.ai', $headers['Access-Control-Allow-Origin']);
+        $this->assertNotContains('*', $headers);
+        $this->assertArrayNotHasKey('Access-Control-Allow-Credentials', $headers);
+    }
 }

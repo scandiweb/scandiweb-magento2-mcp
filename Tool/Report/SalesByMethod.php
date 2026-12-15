@@ -58,7 +58,7 @@ class SalesByMethod implements RoleScopedToolInterface
     public function invoke(array $arguments): ToolOutcome
     {
         $storeIds = $this->report->storeIds($arguments);
-        $period = $this->report->period($arguments['period'] ?? null);
+        $period = $this->report->period($arguments['period'] ?? null, 'last_30_days', $storeIds);
         $by = $arguments['by'] ?? 'both';
         $out = ['scope' => $this->report->scopeLabel($storeIds), 'period' => $period];
         if ($by !== 'shipping') {

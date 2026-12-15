@@ -37,7 +37,23 @@ class RequestProcessor implements RequestProcessorInterface
 
     public function canProcess(Request $request): bool
     {
-        return rtrim((string)$request->getPathInfo(), '/') === self::PATH;
+        return self::isEndpointPath((string)$request->getPathInfo());
+    }
+
+    /**
+     * The one test for "this request is the connector endpoint". Magento strips a store code prefix
+     * (/default/V1/mcp) before routing; callers that see the raw path pass the store codes it may start with.
+     *
+     * @param string[] $storeCodes
+     */
+    public static function isEndpointPath(string $path, array $storeCodes = []): bool
+    {
+        $path = rtrim($path, '/');
+        if ($path === self::PATH) {
+            return true;
+        }
+        $parts = explode('/', ltrim($path, '/'), 2);
+        return count($parts) === 2 && '/' . $parts[1] === self::PATH && in_array($parts[0], $storeCodes, true);
     }
 
     public function process(Request $request): void
@@ -50,13 +66,24 @@ class RequestProcessor implements RequestProcessorInterface
             $this->json(503, ['error' => 'service_unavailable', 'error_description' => $this->policy->message()]);
             return;
         }
+        $origin = $request->getHeader('Origin') ?: null;
+        if (!$this->originGuard->permits($origin)) {
+            $this->json(403, ['error' => 'forbidden_origin']);
+            return;
+        }
+        $preflight = $request->getMethod() === 'OPTIONS';
+        foreach ($this->originGuard->corsHeaders($origin, $preflight) as $name => $value) {
+            $this->response->setHeader($name, $value, true);
+        }
+        if ($preflight) {
+            $this->response->setHeader('Allow', 'POST, OPTIONS', true);
+            $this->response->setHttpResponseCode(204);
+            $this->response->setBody('');
+            return;
+        }
         if (!$request->isPost()) {
             $this->response->setHeader('Allow', 'POST', true);
             $this->json(405, ['error' => 'method_not_allowed', 'error_description' => 'This server does not offer an SSE stream; use POST.']);
-            return;
-        }
-        if (!$this->originGuard->permits($request->getHeader('Origin') ?: null)) {
-            $this->json(403, ['error' => 'forbidden_origin']);
             return;
         }
         $identity = $this->userContext->getIdentity();

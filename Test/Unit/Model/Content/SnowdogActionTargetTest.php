@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Change\Target\SnowdogActionTarget;
 use Scandiweb\Mcp\Model\Content\SnowdogMenu;
+use Scandiweb\Mcp\Model\Content\SnowdogNodeContent;
 
 class FakeNodeRepository
 {
@@ -55,7 +56,9 @@ class SnowdogActionTargetTest extends TestCase
         $s->method('descendants')->willReturnCallback(fn($menu, $id) => array_keys(array_filter($this->nodes, fn($n) => (int)$n->getParentId() === $id)));
         $s->method('nodeRepository')->willReturnCallback(fn() => $this->repo);
         $s->method('newNode')->willReturnCallback(fn() => new DataObject());
-        return new SnowdogActionTarget($s, $this->createMock(CatalogScope::class));
+        $content = $this->createMock(SnowdogNodeContent::class);
+        $content->method('normalise')->willReturnCallback(fn($type, $value) => $type === 'cms_page' && $value === '5' ? 'about-us' : $value);
+        return new SnowdogActionTarget($s, $this->createMock(CatalogScope::class), $content);
     }
 
     private function node(int $id, ?int $parent, int $level, int $position): DataObject
@@ -72,6 +75,8 @@ class SnowdogActionTargetTest extends TestCase
         $p = $t->prepare(['action' => 'node_create', 'menu_id' => 1, 'type' => 'cms_page', 'title' => 'About', 'content' => '5', 'parent_id' => 1]);
         $this->assertSame(1, $p['payload']['params']['level']);
         $this->assertSame(1, $p['payload']['params']['position']);
+        $this->assertSame('about-us', $p['payload']['params']['content']);
+        $this->assertStringContainsString('(cms_page: about-us)', $p['payload']['what_happens'][0]);
         $result = json_decode((string)json_encode($t->execute($p['payload'])), true);
         $id = $result['node_id'];
         $this->nodes[$id] = $this->repo->saved[0];

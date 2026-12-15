@@ -9,6 +9,7 @@ use Magento\Catalog\Api\Data\CategoryInterfaceFactory;
 use Magento\Catalog\Model\Attribute\ScopeOverriddenValue;
 use Magento\Catalog\Model\ResourceModel\Category as CategoryResource;
 use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCollectionFactory;
+use Magento\Eav\Model\Entity\Attribute\Source\Boolean;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
@@ -29,6 +30,8 @@ class CategoryCreateTarget implements PreparingTargetInterface, RevertibleAction
     private const SNAPSHOT = ['name', 'is_active', 'include_in_menu', 'description', 'url_key', 'meta_title', 'meta_keywords',
         'meta_description', 'parent_id'];
     private const STORE_FIELDS = ['name', 'is_active', 'include_in_menu', 'description', 'meta_title', 'meta_keywords', 'meta_description'];
+    // CategoryRepository::save() fills these from the store config.
+    private const CONFIG_FILLED = ['available_sort_by', 'default_sort_by', 'filter_price_range'];
 
     public function __construct(
         private readonly CategoryRepositoryInterface $categoryRepository,
@@ -130,6 +133,13 @@ class CategoryCreateTarget implements PreparingTargetInterface, RevertibleAction
         if ($set) {
             $lines[] = 'Also sets: ' . implode(', ', $set) . '.';
         }
+        $params['fill'] = $this->requiredFill(array_keys(array_filter($params, fn($v) => $v !== null)));
+        if ($params['fill']) {
+            $lines[] = 'Required store attributes it fills in: ' . implode('; ', array_map(
+                fn($code, $f) => sprintf('%s (%s) = %s', $f['label'], $code, $f['shown']),
+                array_keys($params['fill']), $params['fill']
+            )) . '.';
+        }
         $lines[] = 'No products are assigned. Revert deletes the category again while it is unchanged, empty and has no subcategories.';
         return [
             'ref' => mb_substr($name, 0, 200),
@@ -170,6 +180,9 @@ class CategoryCreateTarget implements PreparingTargetInterface, RevertibleAction
                     $category->setCustomAttribute($field, $p[$field]);
                 }
             }
+            foreach ((array)($p['fill'] ?? []) as $code => $fill) {
+                $category->setCustomAttribute($code, $fill['value']);
+            }
             // Store-specific required attributes with a default (e.g. a theme's flags) would otherwise fail validation.
             foreach ($this->categoryResource->loadAllAttributes()->getAttributesByCode() as $code => $attribute) {
                 if ($attribute->getIsRequired() && $attribute->getDefaultValue() !== null && $attribute->getDefaultValue() !== ''
@@ -180,6 +193,42 @@ class CategoryCreateTarget implements PreparingTargetInterface, RevertibleAction
             return (int)$this->categoryRepository->save($category)->getId();
         });
         return ['category_id' => $id, 'snapshot' => $this->snapshot($id)];
+    }
+
+    /**
+     * Required attributes the store added (e.g. a theme's yes/no flags) fail Magento's validation when empty. A default
+     * or "No" for a yes/no attribute is filled in and shown to the approver; any other one refuses the proposal now.
+     *
+     * @param string[] $set codes this tool sets
+     * @return array<string, array{label: string, value: mixed, shown: string}>
+     */
+    private function requiredFill(array $set): array
+    {
+        $fill = [];
+        $missing = [];
+        foreach ($this->categoryResource->loadAllAttributes()->getAttributesByCode() as $code => $attribute) {
+            if (!$attribute->getIsRequired() || !$attribute->getIsVisible() || $attribute->getBackendType() === 'static'
+                || in_array($code, $set, true) || in_array($code, self::CONFIG_FILLED, true)) {
+                continue;
+            }
+            $label = (string)($attribute->getFrontendLabel() ?: $code);
+            $default = $attribute->getDefaultValue();
+            if ($default !== null && $default !== '') {
+                $fill[$code] = ['label' => $label, 'value' => $default, 'shown' => sprintf('"%s" (its default)', $default)];
+            } elseif ($attribute->getFrontendInput() === 'boolean'
+                || is_a(ltrim((string)$attribute->getSourceModel(), '\\'), Boolean::class, true)) {
+                $fill[$code] = ['label' => $label, 'value' => 0, 'shown' => 'No'];
+            } else {
+                $missing[] = sprintf('"%s" (%s)', $label, $code);
+            }
+        }
+        if ($missing) {
+            throw new LocalizedException(__(
+                'This store requires category attributes that have no default value and that this tool cannot set: %1. Create the category in the admin, or give these attributes a default value.',
+                implode(', ', $missing)
+            ));
+        }
+        return $fill;
     }
 
     public function revertAction(array $payload, mixed $result = null): mixed

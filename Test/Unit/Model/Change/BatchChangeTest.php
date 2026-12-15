@@ -22,6 +22,7 @@ class FakeRows implements CheckingTargetInterface
     public array $rows = [];
     public int $writes = 0;
     public ?string $failOn = null;
+    public bool $failOnce = false;
 
     public function __construct(int $n)
     {
@@ -43,6 +44,9 @@ class FakeRows implements CheckingTargetInterface
     public function apply(string $ref, ?int $storeId, array $values): void
     {
         if ($ref === $this->failOn) {
+            if ($this->failOnce) {
+                $this->failOn = null;
+            }
             throw new LocalizedException(__('write failed'));
         }
         $this->writes++;
@@ -72,7 +76,7 @@ class BatchChangeTest extends TestCase
         $clock->method('now')->willReturn(1_800_000_000);
         return new ChangeService($this->repo, new TargetPool([new BatchTarget($this->rows, 'bulk')]), $auth, $url, $clock,
             $this->createMock(LoggerInterface::class), $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class),
-            $this->allScope(), $this->createMock(\Scandiweb\Mcp\Model\Acl\ChangeScope::class));
+            $this->allScope(), $this->createMock(\Scandiweb\Mcp\Model\Acl\ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber());
     }
 
     private function propose(array $rows): array
@@ -160,6 +164,38 @@ class BatchChangeTest extends TestCase
         $this->assertSame(10.0, $this->rows->rows['SKU1']['price']);
         $this->assertSame(10.0, $this->rows->rows['SKU2']['price']);
         $this->assertSame('failed', $this->repo->rows[$id]['status']);
+    }
+
+    public function testRevertFailingPartWayPutsTheApprovedValuesBack(): void
+    {
+        $id = $this->propose($this->prices(['SKU1' => 9, 'SKU2' => 8, 'SKU3' => 7]))['change_id'];
+        $this->service()->approve($id, 1, 'admin');
+        $this->rows->failOn = 'SKU3';
+        $this->rows->failOnce = true;
+        try {
+            $this->service()->revert($id, 1);
+            $this->fail('expected failure');
+        } catch (LocalizedException $e) {
+            $this->assertStringContainsString('Nothing was reverted', $e->getMessage());
+        }
+        $this->assertSame([9.0, 8.0, 7.0], array_column($this->rows->rows, 'price'));
+        $this->assertSame('applied', $this->repo->rows[$id]['status']);
+        $this->assertSame('reverted', $this->service()->revert($id, 1)['status'], 'a later revert still works');
+    }
+
+    public function testRevertWhoseRestoreAlsoFailsIsMarkedFailed(): void
+    {
+        $id = $this->propose($this->prices(['SKU1' => 9, 'SKU2' => 8, 'SKU3' => 7]))['change_id'];
+        $this->service()->approve($id, 1, 'admin');
+        $this->rows->failOn = 'SKU3';
+        try {
+            $this->service()->revert($id, 1);
+            $this->fail('expected failure');
+        } catch (LocalizedException $e) {
+            $this->assertStringContainsString('Check these rows by hand: SKU1; SKU2; SKU3.', $e->getMessage());
+        }
+        $this->assertSame('failed', $this->repo->rows[$id]['status']);
+        $this->assertStringContainsString('SKU1; SKU2; SKU3', $this->repo->rows[$id]['error']);
     }
 
     public function testRevertWithConflictIsRefusedThenRevertsTheRest(): void

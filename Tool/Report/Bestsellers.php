@@ -59,7 +59,7 @@ class Bestsellers implements RoleScopedToolInterface
     public function invoke(array $arguments): ToolOutcome
     {
         $storeIds = $this->report->storeIds($arguments);
-        $period = $this->report->period($arguments['period'] ?? null);
+        $period = $this->report->period($arguments['period'] ?? null, 'last_30_days', $storeIds);
         return ToolOutcome::ok([
             'scope' => $this->report->scopeLabel($storeIds),
             'period' => $period,

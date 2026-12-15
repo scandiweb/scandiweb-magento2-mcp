@@ -14,7 +14,7 @@ class LenientBodyForMcp
 {
     public function aroundGetBodyParams(Request $subject, callable $proceed): array
     {
-        if (rtrim((string)$subject->getPathInfo(), '/') !== RequestProcessor::PATH) {
+        if (!RequestProcessor::isEndpointPath((string)$subject->getPathInfo())) {
             return $proceed();
         }
         try {

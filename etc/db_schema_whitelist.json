@@ -104,7 +104,8 @@
             "decided_via": true,
             "decided_at": true,
             "error": true,
-            "result": true
+            "result": true,
+            "updated_at": true
         },
         "index": {
             "SCANDIWEB_MCP_CHANGE_STATUS": true

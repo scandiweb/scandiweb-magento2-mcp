@@ -82,7 +82,7 @@ class StoreOverview implements RoleScopedToolInterface
         $canBestsellers = $top > 0 && $this->authorization->isAllowed(SalesReport::BESTSELLERS_ACL);
         $periods = [];
         foreach ($specs as $spec) {
-            $period = $this->report->period($spec);
+            $period = $this->report->period($spec, 'last_30_days', $storeIds);
             $row = [
                 'period' => $period,
                 'sales_by_currency' => $this->report->totals($period, $storeIds) ?: new \stdClass(),
@@ -94,15 +94,15 @@ class StoreOverview implements RoleScopedToolInterface
             $periods[] = $row;
         }
 
-        $out = ['scope' => $this->report->scopeLabel($storeIds), 'periods' => $periods];
+        $scopeLabel = $this->report->scopeLabel($storeIds);
+        $websites = is_array($scopeLabel) ? array_values(array_unique(array_column($scopeLabel, 'website_id'))) : [];
+        $stockWebsite = (isset($arguments['website_id']) || isset($arguments['store_id'])) && count($websites) === 1 ? $websites[0] : null;
+        $out = ['scope' => $scopeLabel, 'periods' => $periods];
         $denied = [];
         if ($top > 0 && !$canBestsellers) {
             $denied[] = 'top_products (' . SalesReport::BESTSELLERS_ACL . ')';
         }
-        $attentionArgs = ['limit' => 1];
-        if ($storeIds !== null && count($storeIds) === 1) {
-            $attentionArgs['store_id'] = $storeIds[0];
-        }
+        $attentionArgs = ['limit' => 1] + ($storeIds !== null ? ['store_ids' => $storeIds] : []);
         if ($this->authorization->isAllowed($this->ordersAttention->requiredPermission())) {
             $groups = $this->ordersAttention->invoke($attentionArgs)->toCallResult()['structuredContent']['groups'] ?? [];
             $out['orders_needing_attention'] = array_map(fn($g) => $g['total_count'], $groups);
@@ -112,7 +112,7 @@ class StoreOverview implements RoleScopedToolInterface
         if (!$this->lowStock->isOffered()) {
             $out['stock'] = $this->lowStock->notOfferedReason();
         } elseif ($this->authorization->isAllowed($this->lowStock->requiredPermission())) {
-            $groups = $this->lowStock->invoke(['limit' => 1])->toCallResult()['structuredContent']['groups'] ?? [];
+            $groups = $this->lowStock->invoke(['limit' => 1] + ($stockWebsite !== null ? ['website_id' => $stockWebsite] : []))->toCallResult()['structuredContent']['groups'] ?? [];
             $out['stock'] = array_map(fn($g) => $g['total_count'], $groups);
         } else {
             $denied[] = 'stock (' . $this->lowStock->requiredPermission() . ')';
@@ -128,9 +128,11 @@ class StoreOverview implements RoleScopedToolInterface
         if ($denied) {
             $out['not_shown_no_access'] = $denied;
         }
-        $out['note'] = SalesReport::NOTE . ($this->adminScope->current()->isRestricted()
-            ? ' Stock counts: enabled products of your websites, not limited to the store filter.'
-            : ' Stock counts: all enabled products, not limited to the store filter.');
+        $out['note'] = SalesReport::NOTE . ' Orders needing attention follow the store filter. ' . match (true) {
+            $stockWebsite !== null => sprintf('Stock counts: enabled products of website %d, the sources it sells from and its orders (stock is kept per website, not per store view).', $stockWebsite),
+            $this->adminScope->current()->isRestricted() => 'Stock counts: enabled products of your websites.',
+            default => 'Stock counts: all enabled products.',
+        } . (isset($out['health']) && $storeIds !== null ? ' Health is store-wide.' : '');
         return ToolOutcome::ok($out);
     }
 }

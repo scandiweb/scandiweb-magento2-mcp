@@ -60,6 +60,10 @@ class ProductAttributeRules
             return 'static attribute';
         }
         $kind = self::KIND_BY_INPUT[(string)$attribute->getFrontendInput()] ?? null;
+        // A text field on a decimal/int column reads back as "5.000000"; compared as text, Revert would always see a conflict.
+        if ($kind === 'text' && in_array($attribute->getBackendType(), ['decimal', 'int'], true)) {
+            $kind = 'number';
+        }
         if ($kind === null) {
             return 'unsupported input type ' . $attribute->getFrontendInput();
         }

@@ -71,7 +71,7 @@ class TokenServiceTest extends TestCase
     public function testRefreshRotatesAndOldRefreshDies(): void
     {
         $first = $this->service->issue('client-1', 7, 'mcp:read');
-        $second = $this->service->refresh($first['refresh_token'], 'client-1');
+        $second = $this->service->refresh($first['refresh_token'], 'client-1', ['mcp:read', 'mcp:write']);
 
         $this->assertNotNull($second);
         $this->assertNotSame($first['access_token'], $second['access_token']);
@@ -82,9 +82,9 @@ class TokenServiceTest extends TestCase
     public function testRefreshReuseRevokesTheWholeFamily(): void
     {
         $first = $this->service->issue('client-1', 7, 'mcp:read');
-        $second = $this->service->refresh($first['refresh_token'], 'client-1');
+        $second = $this->service->refresh($first['refresh_token'], 'client-1', ['mcp:read', 'mcp:write']);
 
-        $this->assertNull($this->service->refresh($first['refresh_token'], 'client-1'));
+        $this->assertNull($this->service->refresh($first['refresh_token'], 'client-1', ['mcp:read', 'mcp:write']));
         $this->assertNull($this->service->verify($second['access_token']), 'reuse means theft: kill the family');
     }
 
@@ -92,7 +92,7 @@ class TokenServiceTest extends TestCase
     {
         $first = $this->service->issue('client-1', 7, 'mcp:read');
 
-        $this->assertNull($this->service->refresh($first['refresh_token'], 'client-2'));
+        $this->assertNull($this->service->refresh($first['refresh_token'], 'client-2', ['mcp:read', 'mcp:write']));
     }
 
     public function testExpiredRefreshIsRejected(): void
@@ -100,6 +100,30 @@ class TokenServiceTest extends TestCase
         $first = $this->service->issue('client-1', 7, 'mcp:read');
         $this->now += 86401;
 
-        $this->assertNull($this->service->refresh($first['refresh_token'], 'client-1'));
+        $this->assertNull($this->service->refresh($first['refresh_token'], 'client-1', ['mcp:read', 'mcp:write']));
+    }
+
+    public function testRefreshDropsScopesTheClientNoLongerHas(): void
+    {
+        $first = $this->service->issue('client-1', 7, 'mcp:read mcp:write');
+        $second = $this->service->refresh($first['refresh_token'], 'client-1', ['mcp:read']);
+
+        $this->assertSame('mcp:read', $second['scope']);
+        $this->assertSame('mcp:read', $this->service->verify($second['access_token'])['scope']);
+    }
+
+    public function testRefreshNeverWidensTheGrantedScope(): void
+    {
+        $first = $this->service->issue('client-1', 7, 'mcp:read');
+
+        $this->assertSame('mcp:read', $this->service->refresh($first['refresh_token'], 'client-1', ['mcp:read', 'mcp:write'])['scope']);
+    }
+
+    public function testRefreshWithNoScopeLeftIsRefusedAndRevoked(): void
+    {
+        $first = $this->service->issue('client-1', 7, 'mcp:write');
+
+        $this->assertNull($this->service->refresh($first['refresh_token'], 'client-1', ['mcp:read']));
+        $this->assertNull($this->service->verify($first['access_token']));
     }
 }

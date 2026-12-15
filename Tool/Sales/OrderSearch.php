@@ -36,7 +36,9 @@ class OrderSearch extends AbstractReadTool implements RoleScopedToolInterface
 
     public function aiGuidance(): string
     {
-        return 'Find orders by status, date range, order number, customer email or minimum total. Newest first. Customer names and emails are masked unless the admin role may see personal data. Use sales_order_get for items and addresses.';
+        return 'Find orders by status, date range, order number, customer email or minimum total. Newest first. Dates are compared in UTC, as in sales_order_stats. '
+            . 'Customer names and emails are masked unless the admin role may see personal data; without that permission the customer_email filter is refused. '
+            . 'Use sales_order_get for items and addresses.';
     }
 
     public function argumentsSchema(): array
@@ -45,10 +47,10 @@ class OrderSearch extends AbstractReadTool implements RoleScopedToolInterface
             'type' => 'object',
             'properties' => [
                 'status' => ['type' => 'string', 'maxLength' => 32, 'description' => 'e.g. pending, processing, complete, canceled, closed, holded'],
-                'created_from' => ['type' => 'string', 'maxLength' => 19, 'format' => 'datetime', 'description' => 'YYYY-MM-DD'],
-                'created_to' => ['type' => 'string', 'maxLength' => 19, 'format' => 'datetime', 'description' => 'YYYY-MM-DD (inclusive)'],
+                'created_from' => ['type' => 'string', 'maxLength' => 19, 'format' => 'datetime', 'description' => 'YYYY-MM-DD, UTC'],
+                'created_to' => ['type' => 'string', 'maxLength' => 19, 'format' => 'datetime', 'description' => 'YYYY-MM-DD (inclusive), UTC'],
                 'increment_id' => ['type' => 'string', 'maxLength' => 50, 'description' => 'Order number shown to customers.'],
-                'customer_email' => ['type' => 'string', 'maxLength' => 255],
+                'customer_email' => ['type' => 'string', 'maxLength' => 255, 'description' => 'Exact email. Needs the personal data permission.'],
                 'min_grand_total' => ['type' => 'number', 'minimum' => 0],
                 'store_id' => ['type' => 'integer', 'minimum' => 0],
             ] + self::pagingSchema(),
@@ -63,6 +65,9 @@ class OrderSearch extends AbstractReadTool implements RoleScopedToolInterface
 
     public function invoke(array $arguments): ToolOutcome
     {
+        if (($arguments['customer_email'] ?? '') !== '' && !$this->pii->canSeePii()) {
+            return ToolOutcome::fail('Your admin role may not see personal data (' . PiiMasker::RESOURCE . '), so it cannot search orders by email address.');
+        }
         $filters = [];
         foreach (['status', 'increment_id', 'customer_email', 'store_id'] as $field) {
             if (isset($arguments[$field]) && $arguments[$field] !== '') {
@@ -101,6 +106,6 @@ class OrderSearch extends AbstractReadTool implements RoleScopedToolInterface
                 'customer_is_guest' => (bool)$order->getCustomerIsGuest(),
             ];
         }
-        return ToolOutcome::ok($this->paged($items, (int)$result->getTotalCount(), $arguments));
+        return ToolOutcome::ok($this->paged($items, (int)$result->getTotalCount(), $arguments) + ['note' => 'created_at and the date filters are UTC.']);
     }
 }

@@ -19,6 +19,7 @@ use Magento\Eav\Model\ResourceModel\Entity\Attribute\Set\CollectionFactory as Se
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Sales\Api\OrderItemRepositoryInterface;
+use Psr\Log\LoggerInterface;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Catalog\DuplicateRequest;
 use Scandiweb\Mcp\Model\Change\HtmlRisk;
@@ -28,7 +29,8 @@ use Scandiweb\Mcp\Model\Change\RevertibleActionTargetInterface;
 /**
  * Creates a simple product (ProductRepositoryInterface) or duplicates a simple/virtual one (the admin "Save & Duplicate"
  * path, Product\Copier, which has no service contract). Revert deletes the new product, but only while it is
- * exactly as created and nobody has ordered it.
+ * exactly as created and nobody has ordered it. If a step after the save fails (categories, stock), the new product
+ * is deleted again, so a failed change leaves nothing behind (the steps use their own transactions and indexers).
  */
 class ProductCreateTarget implements PreparingTargetInterface, RevertibleActionTargetInterface
 {
@@ -56,7 +58,8 @@ class ProductCreateTarget implements PreparingTargetInterface, RevertibleActionT
         private readonly SearchCriteriaBuilder $searchCriteriaBuilder,
         private readonly CatalogScope $scope,
         private readonly Copier $copier,
-        private readonly DuplicateRequest $duplicateRequest
+        private readonly DuplicateRequest $duplicateRequest,
+        private readonly LoggerInterface $logger
     ) {
     }
 
@@ -218,12 +221,55 @@ class ProductCreateTarget implements PreparingTargetInterface, RevertibleActionT
     {
         $p = (array)$payload['params'];
         $this->freeSku((string)$p['sku']);
-        $id = $this->scope->run(fn() => $payload['action'] === 'duplicate' ? $this->duplicate($p) : $this->create($p));
-        $item = $this->stockRegistry->getStockItemBySku($p['sku']);
-        $item->setQty((float)$p['qty']);
-        $item->setIsInStock((float)$p['qty'] > 0);
-        $this->stockRegistry->updateStockItemBySku($p['sku'], $item);
-        return ['product_id' => $id, 'sku' => $p['sku'], 'snapshot' => $this->snapshot($id)];
+        $id = null;
+        $savedSku = (string)$p['sku'];
+        try {
+            if ($payload['action'] === 'duplicate') {
+                $copy = $this->scope->run(fn() => $this->duplicate($p));
+                [$id, $savedSku] = [(int)$copy->getId(), (string)$copy->getSku()];
+                if ($savedSku !== $p['sku']) {
+                    throw new LocalizedException(__('The copy was saved as SKU %1 instead of %2', $savedSku, $p['sku']));
+                }
+            } else {
+                $id = $this->scope->run(fn() => $this->create($p));
+            }
+            if ($payload['action'] !== 'duplicate' && $p['category_ids']) {
+                $this->scope->run(fn() => $this->categoryLinks->assignProductToCategories($p['sku'], array_map('intval', $p['category_ids'])));
+            }
+            $item = $this->stockRegistry->getStockItemBySku($p['sku']);
+            $item->setQty((float)$p['qty']);
+            $item->setIsInStock((float)$p['qty'] > 0);
+            $this->stockRegistry->updateStockItemBySku($p['sku'], $item);
+            return ['product_id' => $id, 'sku' => $p['sku'], 'snapshot' => $this->snapshot($id)];
+        } catch (\Throwable $e) {
+            $reason = $e instanceof LocalizedException ? rtrim((string)$e->getMessage(), '.') : 'Internal error';
+            if (!$e instanceof LocalizedException) {
+                $this->logger->error('MCP product create failed: ' . $e, ['exception' => $e]);
+            }
+            if ($id !== null && !$this->discard($id, $savedSku)) {
+                throw new LocalizedException(__('%1. Product SKU %2 (#%3) was saved but could not be deleted again; check it in the admin.', $reason, $savedSku, $id), $e);
+            }
+            if ($id === null && $payload['action'] === 'duplicate' && $this->productResource->getIdBySku((string)$p['sku'])) {
+                throw new LocalizedException(__('%1. SKU %2 now exists, so the copy may have been saved only in part; check it in the admin.', $reason, $p['sku']), $e);
+            }
+            throw new LocalizedException(__('%1. Nothing was created.', $reason), $e);
+        }
+    }
+
+    /**
+     * Deletes the product this change just saved, and only that one.
+     */
+    private function discard(int $id, string $sku): bool
+    {
+        try {
+            if ((int)$this->productResource->getIdBySku($sku) === $id) {
+                $this->scope->run(fn() => $this->productRepository->deleteById($sku));
+            }
+            return true;
+        } catch (\Throwable $e) {
+            $this->logger->error('MCP could not delete product ' . $sku . ' after a failed create: ' . $e, ['exception' => $e]);
+            return false;
+        }
     }
 
     private function create(array $p): int
@@ -247,14 +293,10 @@ class ProductCreateTarget implements PreparingTargetInterface, RevertibleActionT
                 $product->setCustomAttribute($field, $p[$field]);
             }
         }
-        $id = (int)$this->productRepository->save($product)->getId();
-        if ($p['category_ids']) {
-            $this->categoryLinks->assignProductToCategories($p['sku'], array_map('intval', $p['category_ids']));
-        }
-        return $id;
+        return (int)$this->productRepository->save($product)->getId();
     }
 
-    private function duplicate(array $p): int
+    private function duplicate(array $p): Product
     {
         $source = $this->productRepository->getById((int)$p['source_id'], false, 0, true);
         if ($source->getSku() !== $p['source_sku']) {
@@ -266,10 +308,7 @@ class ProductCreateTarget implements PreparingTargetInterface, RevertibleActionT
         } finally {
             $this->duplicateRequest->clear();
         }
-        if ($copy->getSku() !== $p['sku']) {
-            throw new LocalizedException(__('The copy was saved as SKU %1 instead of %2; check it in admin.', $copy->getSku(), $p['sku']));
-        }
-        return (int)$copy->getId();
+        return $copy;
     }
 
     public function revertAction(array $payload, mixed $result = null): mixed

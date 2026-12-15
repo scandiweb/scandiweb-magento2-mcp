@@ -54,6 +54,42 @@ class PiiMasker
      */
     public function text(string $text): string
     {
+        $text = $this->withoutSecrets($text);
+        if (!$this->canSeePii()) {
+            $text = (string)preg_replace_callback('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', fn(array $m) => (string)$this->email($m[0]), $text);
+        }
+        return $text;
+    }
+
+    /**
+     * Free text that leaves the store (sent to scandiweb): secrets, e-mails, phone numbers and other long
+     * digit runs are always removed, whatever the role, and the length is capped.
+     */
+    public function anonymousText(string $text, int $maxLength = 500): string
+    {
+        $text = (string)preg_replace('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', '[email]', $this->withoutSecrets($text));
+        return mb_substr($this->withoutNumbers($text), 0, $maxLength);
+    }
+
+    /**
+     * Free text people write about a customer (order comments): like text(), and phone numbers and other long
+     * digit runs are hidden too unless the role may see PII. Names and streets in free text cannot be recognised.
+     */
+    public function comment(string $text): string
+    {
+        $text = $this->text($text);
+        return $this->canSeePii() ? $text : $this->withoutNumbers($text);
+    }
+
+    private function withoutNumbers(string $text): string
+    {
+        return (string)preg_replace_callback('/\+?\d[\d ().\/-]{5,}\d/', static function (array $m): string {
+            return preg_match('/^\d{4}-\d{2}-\d{2}$/', $m[0]) || strlen((string)preg_replace('/\D/', '', $m[0])) < 7 ? $m[0] : '[number]';
+        }, $text);
+    }
+
+    private function withoutSecrets(string $text): string
+    {
         $text = (string)preg_replace([
             '#\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@#i',
             '/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]{8,}/i',
@@ -61,13 +97,9 @@ class PiiMasker
             '/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/',
             '/\b(?:(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|ATATT[A-Za-z0-9_=-]{20,}|smcp_[A-Za-z0-9_-]{10,}|xox[abpr]-[A-Za-z0-9-]{10,})/',
         ], ['$1[redacted]@', '$1 [redacted]', '$1[redacted]', '[redacted-token]', '[redacted-token]'], $text);
-        $text = (string)preg_replace_callback('/(?<![\w.-])\d(?:[ -]?\d){12,18}(?![\w-])/', static function (array $m): string {
+        return (string)preg_replace_callback('/(?<![\w.-])\d(?:[ -]?\d){12,18}(?![\w-])/', static function (array $m): string {
             return self::luhn(preg_replace('/\D/', '', $m[0])) ? '[card]' : $m[0];
         }, $text);
-        if (!$this->canSeePii()) {
-            $text = (string)preg_replace_callback('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', fn(array $m) => (string)$this->email($m[0]), $text);
-        }
-        return $text;
     }
 
     private static function luhn(string $digits): bool

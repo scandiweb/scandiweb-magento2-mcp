@@ -21,6 +21,9 @@ class ProductAttributeRulesTest extends TestCase
                 'brand' => ['int', 'select'],
                 'gallery_x' => ['varchar', 'gallery'],
                 'created_at' => ['static', 'date'],
+                'pack_size' => ['decimal', 'text'],
+                'pieces' => ['int', 'text'],
+                'nickname' => ['varchar', 'text'],
             ];
             if (!isset($defs[$code])) {
                 throw new NoSuchEntityException(__('no'));
@@ -46,6 +49,9 @@ class ProductAttributeRulesTest extends TestCase
         $r = $this->rules();
         $this->assertSame(['kind' => 'price', 'options' => []], $r->resolve('mu_base_price'));
         $this->assertSame(['kind' => 'option', 'options' => ['10' => 'Nike', '11' => 'Regatta']], $r->resolve('brand'));
+        $this->assertSame('number', $r->resolve('pack_size')['kind'], 'text input on a decimal column compares as a number');
+        $this->assertSame('number', $r->resolve('pieces')['kind']);
+        $this->assertSame('text', $r->resolve('nickname')['kind']);
     }
 
     public function testRefused(): void

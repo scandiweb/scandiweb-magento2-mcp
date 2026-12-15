@@ -3,19 +3,17 @@ declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Tool\Sales;
 
-use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Sales\Api\Data\OrderAddressInterface;
-use Magento\Sales\Api\OrderRepositoryInterface;
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\RoleScopedToolInterface;
 use Scandiweb\Mcp\Model\Acl\AdminScope;
+use Scandiweb\Mcp\Model\Change\Target\OrderActionTarget;
 use Scandiweb\Mcp\Model\Tool\PiiMasker;
 
 class OrderGet implements RoleScopedToolInterface
 {
     public function __construct(
-        private readonly OrderRepositoryInterface $orderRepository,
-        private readonly SearchCriteriaBuilder $searchCriteriaBuilder,
+        private readonly OrderActionTarget $target,
         private readonly PiiMasker $pii,
         private readonly AdminScope $adminScope
     ) {
@@ -40,7 +38,10 @@ class OrderGet implements RoleScopedToolInterface
     {
         return [
             'type' => 'object',
-            'properties' => ['increment_id' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 50]],
+            'properties' => [
+                'increment_id' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 50],
+                'store_id' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Needed only when two stores use the same order number.'],
+            ],
             'required' => ['increment_id'],
             'additionalProperties' => false,
         ];
@@ -59,16 +60,11 @@ class OrderGet implements RoleScopedToolInterface
     public function invoke(array $arguments): ToolOutcome
     {
         $scope = $this->adminScope->current();
-        if ($scope->isRestricted()) {
-            $this->searchCriteriaBuilder->addFilter('store_id', $scope->storeFilter(), 'in');
-        }
-        $orders = $this->orderRepository->getList(
-            $this->searchCriteriaBuilder->addFilter('increment_id', $arguments['increment_id'])->setPageSize(1)->create()
-        )->getItems();
-        $order = reset($orders);
-        if (!$order) {
-            return ToolOutcome::fail(sprintf('No order with number "%s".', $arguments['increment_id']));
-        }
+        $order = $this->target->orderByIncrement(
+            (string)$arguments['increment_id'],
+            isset($arguments['store_id']) ? (int)$arguments['store_id'] : null,
+            $scope->isRestricted() ? $scope->storeIds() : null
+        );
         $items = [];
         foreach ($order->getItems() as $item) {
             if ($item->getParentItemId()) {
@@ -87,7 +83,7 @@ class OrderGet implements RoleScopedToolInterface
         }
         $history = [];
         foreach ((array)$order->getStatusHistories() as $entry) {
-            $history[] = ['created_at' => $entry->getCreatedAt(), 'status' => $entry->getStatus(), 'comment' => $entry->getComment()];
+            $history[] = ['created_at' => $entry->getCreatedAt(), 'status' => $entry->getStatus(), 'comment' => $this->pii->comment((string)$entry->getComment())];
         }
         $payment = $order->getPayment();
 

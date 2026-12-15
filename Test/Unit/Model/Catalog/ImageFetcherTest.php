@@ -93,4 +93,18 @@ class ImageFetcherTest extends TestCase
         $this->expectExceptionMessage('JPG, PNG or GIF');
         $f->fetch('https://cdn.example.com/a.svg');
     }
+
+    public function testImageWithValidHeaderButBrokenDataIsRefused(): void
+    {
+        if (!function_exists('imagecreatefromstring')) {
+            $this->markTestSkipped('needs the GD extension');
+        }
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+        $idat = strpos($png, 'IDAT') + 4;
+        $f = $this->fetcher();
+        $f->body = substr($png, 0, $idat) . str_repeat("\xff", 13) . substr($png, $idat + 13);
+        $this->assertNotFalse(getimagesizefromstring($f->body), 'the header alone still looks fine');
+        $this->expectExceptionMessage('damaged');
+        $f->fetch('https://cdn.example.com/a.png');
+    }
 }

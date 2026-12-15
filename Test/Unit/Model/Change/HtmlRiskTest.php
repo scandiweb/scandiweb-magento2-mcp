@@ -25,4 +25,30 @@ class HtmlRiskTest extends TestCase
         $this->assertSame([], HtmlRisk::scan('<script>gtm()</script><p>new</p>', $before));
         $this->assertCount(1, HtmlRisk::scan('<script>gtm()</script><script>x()</script>', $before));
     }
+
+    public function testPageBuilderHtmlElementIsScannedDecoded(): void
+    {
+        $after = '<div data-content-type="html" data-appearance="default">&lt;script src=//evil.test/x.js&gt;&lt;/script&gt;'
+            . '&lt;img src=x onerror=&quot;steal()&quot;&gt;</div>';
+        $this->assertSame(['a <script> tag', 'an inline event handler (on...=)'], HtmlRisk::scan($after));
+        $this->assertSame([], HtmlRisk::scan('<div data-content-type="html">&lt;p&gt;Hello&lt;/p&gt;</div>'));
+        $this->assertSame([], HtmlRisk::scan($after, $after), 'unchanged encoded content stays quiet');
+    }
+
+    public function testAnotherCopyOfAnExistingFragmentCountsAsNew(): void
+    {
+        $frame = '<iframe src="https://maps.test/a"></iframe>';
+        $this->assertSame([], HtmlRisk::scan('<p>New text</p>' . $frame, $frame));
+        $this->assertSame(['an <iframe>'], HtmlRisk::scan($frame . $frame, $frame));
+    }
+
+    public function testChangedScriptOrHandlerCountsAsNew(): void
+    {
+        $before = '<script src="https://cdn.test/a.js"></script><button onclick="track(1)">Buy</button>';
+        $this->assertSame(['a <script> tag'], HtmlRisk::scan('<script src="https://evil.test/a.js"></script><button onclick="track(1)">Buy</button>', $before));
+        $this->assertSame(['a <script> tag'], HtmlRisk::scan('<script>steal()</script>', '<script>gtm()</script>'));
+        $this->assertSame(['an inline event handler (on...=)'], HtmlRisk::scan('<script src="https://cdn.test/a.js"></script><button onclick="steal()">Buy</button>', $before));
+        $this->assertSame(['a javascript: link'], HtmlRisk::scan('<a href="javascript:steal()">x</a>', '<a href="javascript:void(0)">x</a>'));
+        $this->assertSame([], HtmlRisk::scan("<p>New text</p><script  src=\"https://cdn.test/a.js\"></script>\n<button onclick=\"track(1)\">Buy</button>", $before));
+    }
 }

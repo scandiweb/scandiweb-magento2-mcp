@@ -37,8 +37,9 @@ class StockData
     }
 
     /**
-     * Net units sold per SKU (ordered - canceled - refunded) in orders created since $sinceUtc, canceled orders excluded.
-     * Parent rows of configurable/bundle items are skipped: their child rows carry the stock SKU. With MSI, per stock.
+     * Net units sold per product (ordered - canceled - refunded) in orders created since $sinceUtc, canceled orders excluded,
+     * under the product's catalog SKU: an order line keeps the SKU as ordered, which carries custom option suffixes.
+     * Parent rows of configurable/bundle items are skipped: their child rows are the products that hold stock. With MSI, per stock.
      */
     /**
      * @param int[]|null $storeIds role scopes: only orders of these store views
@@ -47,14 +48,19 @@ class StockData
     {
         $c = $this->connection();
         $select = $c->select()
-            ->from(['soi' => $this->table('sales_order_item')], ['sku' => 'soi.sku', 'sold' => new \Zend_Db_Expr('SUM(soi.qty_ordered - IFNULL(soi.qty_canceled, 0) - IFNULL(soi.qty_refunded, 0))')])
+            ->from(['soi' => $this->table('sales_order_item')], ['sold' => new \Zend_Db_Expr('SUM(soi.qty_ordered - IFNULL(soi.qty_canceled, 0) - IFNULL(soi.qty_refunded, 0))')])
             ->join(['so' => $this->table('sales_order')], 'so.entity_id = soi.order_id', [])
+            ->join(['sp' => $this->table('catalog_product_entity')], 'sp.entity_id = soi.product_id', ['sku' => 'sp.sku'])
             ->where('so.created_at >= ?', $sinceUtc)
             ->where("so.state <> 'canceled'")
             ->where("soi.product_type NOT IN ('configurable', 'bundle')")
-            ->group('soi.sku');
+            ->group('sp.entity_id');
+        if ($c->tableColumnExists($this->table('catalog_product_entity'), 'created_in')) {
+            $now = time();
+            $select->where('sp.created_in <= ?', $now)->where('sp.updated_in > ?', $now);
+        }
         if ($sku !== null) {
-            $select->where('soi.sku = ?', $sku);
+            $select->where('sp.sku = ?', $sku);
         }
         if ($storeIds !== null) {
             $select->where('so.store_id IN (?)', $storeIds ?: [-1]);

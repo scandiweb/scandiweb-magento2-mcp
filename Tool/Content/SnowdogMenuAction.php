@@ -23,7 +23,7 @@ class SnowdogMenuAction extends AbstractActionProposeTool implements Requirement
         'menu_create' => ['snowdog_menu_create', 'Propose a new Snowdog menu',
             'Proposes a new, empty Snowdog menu (identifier, title, CSS class, enabled, store views). Nothing is created until a human approves; Revert deletes it while it is unchanged and empty.'],
         'node_create' => ['snowdog_menu_node_create', 'Propose a new Snowdog menu item',
-            'Proposes a new item in a Snowdog menu: type (category = category id, product = product id, cms_page = page id, cms_block = block id, custom_url = the URL, wrapper), title, content, parent node (0 = top level), position, CSS classes, open in new tab, enabled. Nothing is created until a human approves; Revert deletes it while it is unchanged and has no children.'],
+            'Proposes a new item in a Snowdog menu: type and content (category / category_child = category id, product = product id, cms_page = page identifier or id, cms_block = block identifier or id, both stored as the identifier, custom_url = the URL, wrapper = none), title, parent node (0 = top level), position, CSS classes, open in new tab, enabled. Nothing is created until a human approves; Revert deletes it while it is unchanged and has no children.'],
         'node_delete' => ['snowdog_menu_node_delete', 'Propose deleting a Snowdog menu item',
             'Proposes deleting one Snowdog menu item that has no children. Revert creates it again with the same fields (new id). To only hide it, use snowdog_menu_node_update is_active=false.'],
     ];

@@ -49,4 +49,27 @@ class PiiMaskerTest extends TestCase
         $this->assertStringNotContainsString('hunter2', $withPii);
         $this->assertSame('token expired at 2026-12-14 10:00:00', $this->masker(false)->text('token expired at 2026-12-14 10:00:00'));
     }
+
+    public function testCommentHidesPhonesUnlessTheRoleMaySeePii(): void
+    {
+        $text = 'Anna called from +44 7700 900123 on 2026-12-14, mail anna@shop.lv, refund 25.50';
+        $out = $this->masker(false)->comment($text);
+        $this->assertSame('Anna called from [number] on 2026-12-14, mail a***@s***.lv, refund 25.50', $out);
+        $this->assertSame($text, $this->masker(true)->comment($text));
+    }
+
+    public function testAnonymousTextRemovesPersonalDataEvenForPiiRoles(): void
+    {
+        $text = 'Call Anna at +371 2000 0000 or 20000000, mail anna.b@shop.lv, customer 1234567890, password=hunter2, '
+            . 'orders from 2026-01-15 over 250 EUR';
+        foreach ([false, true] as $allowed) {
+            $out = $this->masker($allowed)->anonymousText($text);
+            foreach (['2000 0000', '20000000', 'anna.b@', '1234567890', 'hunter2'] as $leak) {
+                $this->assertStringNotContainsString($leak, $out, $out);
+            }
+            $this->assertStringContainsString('2026-01-15', $out);
+            $this->assertStringContainsString('250 EUR', $out);
+        }
+        $this->assertSame(20, mb_strlen($this->masker(true)->anonymousText(str_repeat('a', 900), 20)));
+    }
 }

@@ -43,7 +43,7 @@ class Token implements HttpPostActionInterface, CsrfAwareActionInterface
 
         return match ($this->param('grant_type')) {
             'authorization_code' => $this->authorizationCode($clientId),
-            'refresh_token' => $this->refreshToken($clientId),
+            'refresh_token' => $this->refreshToken($clientId, $client['allowed_scopes']),
             default => $this->error('unsupported_grant_type', 'Use authorization_code or refresh_token.'),
         };
     }
@@ -64,9 +64,9 @@ class Token implements HttpPostActionInterface, CsrfAwareActionInterface
         return $this->ok($this->tokens->issue($clientId, (int)$row['admin_user_id'], (string)$row['scope']));
     }
 
-    private function refreshToken(string $clientId): Json
+    private function refreshToken(string $clientId, array $allowedScopes): Json
     {
-        $issued = $this->tokens->refresh($this->param('refresh_token'), $clientId);
+        $issued = $this->tokens->refresh($this->param('refresh_token'), $clientId, $allowedScopes);
         return $issued === null
             ? $this->error('invalid_grant', 'The refresh token is invalid, expired or already used.')
             : $this->ok($issued);

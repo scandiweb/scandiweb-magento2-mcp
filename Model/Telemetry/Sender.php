@@ -12,6 +12,7 @@ use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\OAuth\Urls;
 use Scandiweb\Mcp\Model\Compat\CompatReport;
 use Scandiweb\Mcp\Model\Compat\ModuleVersion;
+use Scandiweb\Mcp\Model\Tool\PiiMasker;
 
 /**
  * Sends aggregated, PII-free usage to scandiweb and stores the policy that comes back.
@@ -31,7 +32,8 @@ class Sender
         private readonly ProductMetadataInterface $productMetadata,
         private readonly LoggerInterface $logger,
         private readonly ModuleVersion $moduleVersion,
-        private readonly CompatReport $compat
+        private readonly CompatReport $compat,
+        private readonly PiiMasker $piiMasker
     ) {
     }
 
@@ -115,7 +117,7 @@ class Sender
             'window' => ['from_audit_id' => $from, 'to_audit_id' => $to, 'sent_at' => gmdate('c')],
             'calls' => array_map(fn($r) => ['tool' => $r['tool'], 'status' => $r['status'], 'client' => $r['client_id'], 'count' => (int)$r['count'], 'avg_ms' => (int)$r['avg_ms'], 'max_ms' => (int)$r['max_ms']], $calls),
             'errors' => array_map(fn($r) => ['tool' => $r['tool'], 'error' => mb_substr((string)$r['error_type'], 0, 200), 'count' => (int)$r['count']], $errors),
-            'not_supported' => array_map(fn($r) => ['id' => (int)$r['entity_id'], 'at' => $r['created_at'], 'category' => $r['category'], 'request' => $r['request'], 'example' => $r['example']], $requests),
+            'not_supported' => array_map(fn($r) => ['id' => (int)$r['entity_id'], 'at' => $r['created_at'], 'category' => $r['category'], 'request' => $this->piiMasker->anonymousText((string)$r['request'], 500), 'example' => $r['example'] === null ? null : $this->piiMasker->anonymousText((string)$r['example'], 1000)], $requests),
         ];
     }
 

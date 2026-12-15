@@ -131,7 +131,7 @@ Read tools (R) run immediately. Change tools (W) need scope `mcp:write` and *Let
 | `api_routes_search`, `api_get` | R | REST bridge: find and call any allowed GET route |
 | `change_list` | R | my proposed changes and their status |
 | `request_capability` | R | records something users asked for that no tool can do |
-| `catalog_product_update` | W | propose: name, prices, special price and dates, enabled, descriptions, meta, plus configured extra attributes |
+| `catalog_product_update` | W | propose: name, URL key (All Store Views; 301 from the old URL if the store setting is on), prices, special price and dates, enabled, descriptions, meta, plus configured extra attributes |
 | `catalog_category_bulk_update` | W | propose category texts and meta for up to 200 category × store view rows; one approval, one Revert; HTML and Page Builder warnings |
 | `cms_page_update`, `cms_block_update` | W | propose CMS changes |
 | `config_update` | W | propose configuration changes, one per setting and scope |
@@ -184,7 +184,7 @@ Run manually: `bin/magento scandiweb:mcp:telemetry:send`.
 
 - Defaults: module off, writes off, chat approval off, REST bridge off, CIMD off, telemetry off.
 - MCP tokens are rejected by Magento's REST, GraphQL and SOAP APIs; they work only on `/rest/V1/mcp`.
-- A foreign browser `Origin` is rejected (403). Tokens in the URL are ignored.
+- A foreign browser `Origin` is rejected (403). Origins listed in *Web pages that may call the connector* get CORS headers for exactly that origin (preflight answered, never `*`, no credentials). Tokens in the URL are ignored.
 - The consent screen needs an admin login. Its approve POST is protected by the admin form key.
 - Before enabling writes on a client store, have a senior developer review the configuration and the allowed routes.
 

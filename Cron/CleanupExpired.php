@@ -7,8 +7,18 @@ use Magento\Framework\App\ResourceConnection;
 use Scandiweb\Mcp\Model\Clock;
 use Scandiweb\Mcp\Model\Config;
 
+/**
+ * Purges old audit rows and tokens, closes proposals past their expiry, and marks changes failed whose apply or
+ * revert never finished (PHP died mid-way), so they do not look pending or in progress forever.
+ */
 class CleanupExpired
 {
+    private const STUCK_AFTER = 3600;
+    private const STUCK = [
+        'applying' => 'The store stopped while applying this change and never recorded the outcome. It may be applied fully, partly or not at all: check the values in the admin before proposing it again.',
+        'reverting' => 'The store stopped while reverting this change and never recorded the outcome. It may be reverted fully, partly or not at all: check the values in the admin.',
+    ];
+
     public function __construct(
         private readonly ResourceConnection $resource,
         private readonly Config $config,
@@ -29,5 +39,14 @@ class CleanupExpired
             $this->resource->getTableName('scandiweb_mcp_auth_code'),
             ['expires_at < ?' => $this->clock->now() - 3600]
         );
+        $changes = $this->resource->getTableName('scandiweb_mcp_change');
+        $connection->update($changes, ['status' => 'expired'], ['status = ?' => 'pending', 'expires_at < ?' => $this->clock->now()]);
+        foreach (self::STUCK as $status => $error) {
+            $connection->update(
+                $changes,
+                ['status' => 'failed', 'error' => $error],
+                ['status = ?' => $status, 'updated_at < ?' => gmdate('Y-m-d H:i:s', $this->clock->now() - self::STUCK_AFTER)]
+            );
+        }
     }
 }

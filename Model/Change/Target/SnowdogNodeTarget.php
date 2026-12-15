@@ -5,23 +5,28 @@ namespace Scandiweb\Mcp\Model\Change\Target;
 
 use Magento\Framework\Exception\LocalizedException;
 use Scandiweb\Mcp\Model\Change\CheckingTargetInterface;
+use Scandiweb\Mcp\Model\Change\ValidatingTargetInterface;
 use Scandiweb\Mcp\Model\Content\SnowdogMenu;
+use Scandiweb\Mcp\Model\Content\SnowdogNodeContent;
 
 /**
  * One Snowdog menu node (menu item). parent_id 0 = top level; changing it moves the node with its subtree
- * (levels are kept consistent), position orders it among its siblings.
+ * (levels are kept consistent), position orders it among its siblings. content is checked and stored the way the
+ * node's type needs it (SnowdogNodeContent).
  */
-class SnowdogNodeTarget implements CheckingTargetInterface
+class SnowdogNodeTarget implements CheckingTargetInterface, ValidatingTargetInterface
 {
     public const TYPE = 'snowdog_node';
     private const FIELDS = ['title' => 'string', 'content' => 'text', 'classes' => 'text', 'target' => 'bool', 'is_active' => 'bool',
         'position' => 'number', 'parent_id' => 'number'];
 
-    /** The node of the last load(): check() runs right after it in ChangeService::propose(). */
+    /** The node of the last load(): validateValue() and check() run right after it in ChangeService::propose(). */
     private ?object $loaded = null;
 
-    public function __construct(private readonly SnowdogMenu $snowdog)
-    {
+    public function __construct(
+        private readonly SnowdogMenu $snowdog,
+        private readonly SnowdogNodeContent $content
+    ) {
     }
 
     public function getType(): string
@@ -55,6 +60,14 @@ class SnowdogNodeTarget implements CheckingTargetInterface
                 'parent_id' => (int)$node->getParentId(),
             ],
         ];
+    }
+
+    public function validateValue(string $field, mixed $value): mixed
+    {
+        if ($field !== 'content' || $this->loaded === null) {
+            return $value;
+        }
+        return $this->content->normalise((string)$this->loaded->getType(), $value);
     }
 
     public function check(array $resulting, array $changed): array

@@ -12,7 +12,7 @@ class PendingAuthorization
 {
     public const COOKIE = 'smcp_pending';
     private const PREFIX = 'scandiweb_mcp_pending_';
-    private const TTL = 600;
+    public const TTL = 600;
 
     public function __construct(private readonly CacheInterface $cache)
     {

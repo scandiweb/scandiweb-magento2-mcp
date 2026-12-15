@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Tool\Sales;
 
+use Magento\Sales\Model\Order;
+use Magento\Sales\Model\ResourceModel\Order\Collection;
 use Magento\Sales\Model\ResourceModel\Order\CollectionFactory;
 use Magento\Store\Model\StoreManagerInterface;
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
@@ -34,7 +36,8 @@ class OrderStats implements RoleScopedToolInterface
     {
         return 'Counts orders and sums revenue (base currency) in one call, grouped by status, day, month, store or currency, '
             . 'optionally within a date range or for one status/store. Use this for "how many orders / how much revenue" questions '
-            . 'instead of paging through sales_order_search. Dates are compared in UTC.';
+            . 'instead of paging through sales_order_search. Without a status filter canceled orders are left out of counts and revenue '
+            . '(as in the report_* tools) and given as canceled_orders; with a status filter exactly that status is counted. Dates are compared in UTC.';
     }
 
     public function argumentsSchema(): array
@@ -73,23 +76,11 @@ class OrderStats implements RoleScopedToolInterface
             default => 'main_table.status',
         };
 
-        $collection = $this->collectionFactory->create();
-        if (!empty($arguments['created_from'])) {
-            $collection->addFieldToFilter('main_table.created_at', ['gteq' => $arguments['created_from']]);
-        }
-        if (!empty($arguments['created_to'])) {
-            $to = strlen($arguments['created_to']) === 10 ? $arguments['created_to'] . ' 23:59:59' : $arguments['created_to'];
-            $collection->addFieldToFilter('main_table.created_at', ['lteq' => $to]);
-        }
-        if (!empty($arguments['status'])) {
-            $collection->addFieldToFilter('main_table.status', $arguments['status']);
-        }
-        if (isset($arguments['store_id'])) {
-            $collection->addFieldToFilter('main_table.store_id', $arguments['store_id']);
-        }
-        $scope = $this->adminScope->current();
-        if ($scope->isRestricted()) {
-            $collection->addFieldToFilter('main_table.store_id', ['in' => $scope->storeFilter()]);
+        $collection = $this->filtered($arguments);
+        $canceled = null;
+        if (empty($arguments['status'])) {
+            $canceled = (int)$this->filtered($arguments)->addFieldToFilter('main_table.state', Order::STATE_CANCELED)->getSize();
+            $collection->addFieldToFilter('main_table.state', ['neq' => Order::STATE_CANCELED]);
         }
 
         $ordersTotal = (int)$collection->getSize();
@@ -125,10 +116,38 @@ class OrderStats implements RoleScopedToolInterface
             'group_by' => $groupBy,
             'filters' => array_diff_key($arguments, ['group_by' => 1]) ?: new \stdClass(),
             'orders_total' => $ordersTotal,
+        ] + ($canceled !== null ? ['canceled_orders' => $canceled] : []) + [
             'rows' => $rows,
             'rows_truncated' => count($rows) === self::MAX_ROWS,
-            'note' => 'Each row is one currency (sum of base_grand_total); never add up rows with different currencies.',
+            'note' => 'Each row is one currency (sum of base_grand_total); never add up rows with different currencies. '
+                . ($canceled !== null
+                    ? 'Canceled orders are excluded from orders_total and the rows (counted in canceled_orders), as in the report_* tools.'
+                    : 'Only orders with the given status are counted.')
+                . ' Dates are compared in UTC.',
         ]);
+    }
+
+    private function filtered(array $arguments): Collection
+    {
+        $collection = $this->collectionFactory->create();
+        if (!empty($arguments['created_from'])) {
+            $collection->addFieldToFilter('main_table.created_at', ['gteq' => $arguments['created_from']]);
+        }
+        if (!empty($arguments['created_to'])) {
+            $to = strlen($arguments['created_to']) === 10 ? $arguments['created_to'] . ' 23:59:59' : $arguments['created_to'];
+            $collection->addFieldToFilter('main_table.created_at', ['lteq' => $to]);
+        }
+        if (!empty($arguments['status'])) {
+            $collection->addFieldToFilter('main_table.status', $arguments['status']);
+        }
+        if (isset($arguments['store_id'])) {
+            $collection->addFieldToFilter('main_table.store_id', $arguments['store_id']);
+        }
+        $scope = $this->adminScope->current();
+        if ($scope->isRestricted()) {
+            $collection->addFieldToFilter('main_table.store_id', ['in' => $scope->storeFilter()]);
+        }
+        return $collection;
     }
 
     private function storeCode(int $storeId): ?string

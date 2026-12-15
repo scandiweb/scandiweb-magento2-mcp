@@ -6,11 +6,12 @@ namespace Scandiweb\Mcp\Tool\Feedback;
 use Magento\Framework\App\ResourceConnection;
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\RoleScopedToolInterface;
-use Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber;
 use Scandiweb\Mcp\Model\Token\McpTokenUserContext;
+use Scandiweb\Mcp\Model\Tool\PiiMasker;
 
 /**
  * "Not supported yet" backlog: what users wanted and no tool could do. Feeds the product roadmap.
+ * The text is sent to scandiweb, so personal data is removed whatever the admin's role.
  */
 class RequestCapability implements RoleScopedToolInterface
 {
@@ -18,7 +19,7 @@ class RequestCapability implements RoleScopedToolInterface
 
     public function __construct(
         private readonly ResourceConnection $resource,
-        private readonly SensitiveDataScrubber $scrubber,
+        private readonly PiiMasker $piiMasker,
         private readonly McpTokenUserContext $userContext
     ) {
     }
@@ -71,8 +72,8 @@ class RequestCapability implements RoleScopedToolInterface
             'client_id' => $identity['client_id'] ?? null,
             'admin_user_id' => $identity['admin_user_id'] ?? null,
             'category' => $arguments['category'],
-            'request' => (string)$this->scrubber->scrub($arguments['capability']),
-            'example' => isset($arguments['example_request']) ? (string)$this->scrubber->scrub($arguments['example_request']) : null,
+            'request' => $this->piiMasker->anonymousText((string)$arguments['capability'], 500),
+            'example' => isset($arguments['example_request']) ? $this->piiMasker->anonymousText((string)$arguments['example_request'], 1000) : null,
         ]);
         return ToolOutcome::ok([
             'recorded' => true,

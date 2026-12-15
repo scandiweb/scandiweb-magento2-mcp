@@ -18,7 +18,7 @@ class CmsBlockUpdate extends AbstractProposeTool implements RoleScopedToolInterf
 
     public function aiGuidance(): string
     {
-        return 'Proposes a change to one CMS block (title, content, active flag). Nothing is changed until a human approves it.';
+        return 'Proposes a change to one CMS block (title, content, active flag; switching a block on refreshes the cached pages that show it). Nothing is changed until a human approves it.';
     }
 
     protected function targetType(): string

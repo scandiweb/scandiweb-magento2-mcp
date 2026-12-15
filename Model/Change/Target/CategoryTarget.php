@@ -8,6 +8,7 @@ use Magento\Catalog\Api\Data\CategoryInterfaceFactory;
 use Magento\Catalog\Model\Attribute\ScopeOverriddenValue;
 use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\ResourceModel\Category as CategoryResource;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Change\AdvisingTargetInterface;
@@ -19,12 +20,16 @@ use Scandiweb\Mcp\Model\Content\PageBuilderHtml;
  * store view (Commerce entity manager included) that copies all of them into the store ("Use Default Value" off everywhere).
  * All Store Views: one resource save with only the changed values set, so save events run (URL rewrites, cache, index).
  * A store view: each changed attribute alone with saveAttribute() (scope-aware), then cache clean and reindex; an
- * empty value removes the store value ("Use Default Value"). URL keys only for All Store Views, where the URL
- * rewrites are rebuilt.
+ * empty value removes the store value ("Use Default Value"). A URL key always goes through a resource save, in a
+ * store view with nothing else set, because only save events rebuild the URL rewrites; the old URL keeps a 301
+ * redirect when the store's "Create Permanent Redirect" setting is on.
  */
 class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterface
 {
     public const TYPE = 'category';
+    public const SAVE_REWRITES_HISTORY = 'catalog/seo/save_rewrites_history';
+    /** What Magento's own URL key formatting leaves unchanged, so the stored key is the proposed one. */
+    public const URL_KEY_PATTERN = '/^[a-z0-9]+(?:-[a-z0-9]+)*$/';
     private const FIELDS = [
         'name' => 'string',
         'is_active' => 'bool',
@@ -40,7 +45,8 @@ class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterfa
         private readonly CategoryInterfaceFactory $categoryFactory,
         private readonly CategoryResource $categoryResource,
         private readonly CatalogScope $scope,
-        private readonly ScopeOverriddenValue $overridden
+        private readonly ScopeOverriddenValue $overridden,
+        private readonly ScopeConfigInterface $scopeConfig
     ) {
     }
 
@@ -63,8 +69,8 @@ class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterfa
     {
         if ($field === 'url_key' && $value !== null && $value !== '') {
             $value = strtolower(trim((string)$value));
-            if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/', $value)) {
-                throw new LocalizedException(__('url_key may only contain a-z, 0-9, "-" and "_" (e.g. "summer-sale").'));
+            if (!preg_match(self::URL_KEY_PATTERN, $value)) {
+                throw new LocalizedException(__('url_key may only contain a-z and 0-9, with single "-" between them (e.g. "summer-sale").'));
             }
         }
         return $value;
@@ -85,32 +91,57 @@ class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterfa
 
     public function advise(string $ref, ?int $storeId, array $before, array $after): array
     {
+        $warnings = !$storeId && array_key_exists('url_key', $after) ? $this->ownUrlKeyWarnings((int)$ref) : [];
         if (!array_key_exists('description', $after)) {
-            return [];
+            return $warnings;
         }
         $old = $before['description'] ?? null;
         $inherited = $storeId && $old === null;
         if ($inherited) {
             $old = $this->category((int)$ref, 0)->getData('description');
         }
-        return PageBuilderHtml::warnings('description', is_string($old) ? $old : null, is_string($after['description']) ? $after['description'] : null, (bool)$inherited);
+        return array_merge($warnings, PageBuilderHtml::warnings('description', is_string($old) ? $old : null,
+            is_string($after['description']) ? $after['description'] : null, (bool)$inherited));
+    }
+
+    /**
+     * A store view with its own URL key keeps its URL when the All Store Views key changes.
+     *
+     * @return string[]
+     */
+    private function ownUrlKeyWarnings(int $id): array
+    {
+        $category = $this->category($id, 0);
+        $own = [];
+        foreach ($this->scope->storeViews() as $storeId => $code) {
+            if ($this->overridden->containsValue(CategoryInterface::class, $category, 'url_key', $storeId)) {
+                $own[] = sprintf('%s (store_id %d)', $code, $storeId);
+            }
+        }
+        return $own ? [sprintf('These store views have their own URL key, so their URL will not change: %s. Change it there with store_id.', implode(', ', $own))] : [];
     }
 
     public function apply(string $ref, ?int $storeId, array $values): void
     {
         $storeId = $storeId ?? 0;
-        if ($storeId !== 0 && array_key_exists('url_key', $values)) {
-            throw new LocalizedException(__('URL keys can only be changed for All Store Views (without store_id) here.'));
+        if ($storeId === 0 && array_key_exists('url_key', $values) && ($values['url_key'] === null || $values['url_key'] === '')) {
+            throw new LocalizedException(__('The URL key for All Store Views cannot be empty.'));
         }
         $this->scope->run(function () use ($ref, $storeId, $values) {
             $category = $this->category((int)$ref, $storeId);
             if ($storeId === 0) {
+                if (array_key_exists('url_key', $values) && $values['url_key'] !== $category->getData('url_key')) {
+                    $category->setData('save_rewrites_history', $this->scopeConfig->isSetFlag(self::SAVE_REWRITES_HISTORY));
+                }
                 foreach ($values as $field => $value) {
                     $category->setData($field, is_bool($value) ? (int)$value : $value);
                 }
                 $this->categoryResource->save($category);
                 return;
             }
+            $hasUrlKey = array_key_exists('url_key', $values);
+            $urlKey = $values['url_key'] ?? null;
+            unset($values['url_key']);
             foreach ($values as $field => $value) {
                 if ($value === null || $value === '') {
                     $this->dropStoreValue($category, $field, $storeId);
@@ -121,7 +152,25 @@ class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterfa
             }
             $category->cleanModelCache();
             $category->reindex();
+            if ($hasUrlKey) {
+                $this->saveStoreUrlKey((int)$ref, $storeId, $urlKey === '' ? null : $urlKey);
+            }
         }, $storeId);
+    }
+
+    /**
+     * The store view's own URL key, saved alone so only that value is written there and the store's rewrites are
+     * rebuilt. Empty = "Use Default Value": the store gets the All Store Views key and URL, then its own row is removed.
+     */
+    private function saveStoreUrlKey(int $id, int $storeId, ?string $urlKey): void
+    {
+        $category = $this->category($id, $storeId);
+        $category->setData('save_rewrites_history', $this->scopeConfig->isSetFlag(self::SAVE_REWRITES_HISTORY));
+        $category->setData('url_key', $urlKey ?? $this->category($id, 0)->getData('url_key'));
+        $this->categoryResource->save($category);
+        if ($urlKey === null) {
+            $this->dropStoreValue($category, 'url_key', $storeId);
+        }
     }
 
     /**

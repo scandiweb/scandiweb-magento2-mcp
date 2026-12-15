@@ -50,12 +50,14 @@ class View extends AbstractChange implements HttpGetActionInterface, HttpPostAct
         $isBatch = !empty($change['after_values']['batch']);
         $diff = '';
         $inherits = $change['target_type'] === 'category' && $change['store_id'];
+        $config = $change['target_type'] === 'config';
         foreach ($isAction || $isBatch ? [] : $change['after_values'] as $field => $after) {
             $before = $change['before_values'][$field] ?? null;
             $risks = is_string($after) ? \Scandiweb\Mcp\Model\Change\HtmlRisk::scan($after, is_string($before) ? $before : null) : [];
             $diff .= '<tr><td><b>' . $this->e($field) . '</b>'
                 . ($risks ? '<p style="color:#a00;font-weight:bold">Adds ' . $this->e(implode(', ', $risks)) . '. This runs in every visitor\'s browser: approve only if you expected it.</p>' : '')
-                . '</td><td><div class="pre">' . $this->value($before, $inherits) . '</div></td><td><div class="pre">' . $this->value($after, $inherits) . '</div></td></tr>';
+                . '</td><td><div class="pre">' . ($config ? $this->configValue($before) : $this->value($before, $inherits))
+                . '</div></td><td><div class="pre">' . ($config ? $this->configValue($after) : $this->value($after, $inherits)) . '</div></td></tr>';
         }
         $messages = '';
         foreach ($this->messageManager->getMessages(true)->getItems() as $m) {
@@ -86,6 +88,8 @@ class View extends AbstractChange implements HttpGetActionInterface, HttpPostAct
             . ' via ' . $this->e($change['client_id']) . ' (' . $this->e($change['tool']) . ')'
             . ($change['decided_via'] ? '; decided via ' . $this->e($change['decided_via']) . ' by admin #' . (int)$change['decided_by'] . ' at ' . $this->e($change['decided_at']) : '') . '</p>'
             . ($change['reason'] ? '<p><b>Reason given by the assistant:</b> ' . $this->e($change['reason']) . '</p>' : '')
+            . (in_array($change['status'], ['applying', 'reverting'], true)
+                ? '<p style="color:#a00">' . ($change['status'] === 'applying' ? 'Being applied' : 'Being reverted') . ' right now. If this does not finish within an hour, it is marked failed: the outcome is then unknown and must be checked by hand.</p>' : '')
             . ($change['error'] ? '<p style="color:' . ($change['status'] === 'reverted' ? '#555' : '#a00') . '">' . $this->e($change['error']) . '</p>' : '')
             . $advice
             . ($isAction ? $this->actionBlock($change) : '')
@@ -175,6 +179,16 @@ class View extends AbstractChange implements HttpGetActionInterface, HttpPostAct
             return '<details><summary>' . $this->e(mb_substr($summary, 0, 120)) . '…</summary><div class="pre">' . $this->e($value) . '</div></details>';
         }
         return $this->value($value, $inherits);
+    }
+
+    /** A config value: null is "not set at this scope" (inherited), which differs from an empty value. */
+    private function configValue(mixed $value): string
+    {
+        return match ($value) {
+            null => '<i style="color:#666">Not set here (inherited from the parent scope)</i>',
+            '' => '<i style="color:#666">Empty value</i>',
+            default => $this->e($value),
+        };
     }
 
     /** In a store view, null is "Use Default Value": the store shows the All Store Views value. */

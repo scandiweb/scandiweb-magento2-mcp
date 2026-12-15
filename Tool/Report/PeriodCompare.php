@@ -60,13 +60,13 @@ class PeriodCompare implements RoleScopedToolInterface
     public function invoke(array $arguments): ToolOutcome
     {
         $storeIds = $this->report->storeIds($arguments);
-        $a = $this->report->period($arguments['period_a'] ?? null, 'last_7_days');
+        $a = $this->report->period($arguments['period_a'] ?? null, 'last_7_days', $storeIds);
         if (!empty($arguments['period_b'])) {
-            $b = $this->report->period($arguments['period_b']);
+            $b = $this->report->period($arguments['period_b'], 'last_30_days', $storeIds);
         } else {
             $days = (int)(new \DateTimeImmutable($a['from']))->diff(new \DateTimeImmutable($a['to']))->days + 1;
             $bTo = (new \DateTimeImmutable($a['from']))->modify('-1 day');
-            $b = $this->report->period(['from' => $bTo->modify('-' . ($days - 1) . ' days')->format('Y-m-d'), 'to' => $bTo->format('Y-m-d')]);
+            $b = $this->report->period(['from' => $bTo->modify('-' . ($days - 1) . ' days')->format('Y-m-d'), 'to' => $bTo->format('Y-m-d')], 'last_30_days', $storeIds);
         }
         $canRefunds = $this->authorization->isAllowed(SalesReport::REFUNDS_ACL);
         $sideA = $this->side($a, $storeIds, $canRefunds);

@@ -8,6 +8,7 @@ use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Change\PreparingTargetInterface;
 use Scandiweb\Mcp\Model\Change\RevertibleActionTargetInterface;
 use Scandiweb\Mcp\Model\Content\SnowdogMenu;
+use Scandiweb\Mcp\Model\Content\SnowdogNodeContent;
 
 /**
  * Snowdog menu actions with a clean opposite: create a menu (Revert deletes it while unchanged and empty), create a
@@ -21,7 +22,8 @@ class SnowdogActionTarget implements PreparingTargetInterface, RevertibleActionT
 
     public function __construct(
         private readonly SnowdogMenu $snowdog,
-        private readonly CatalogScope $scope
+        private readonly CatalogScope $scope,
+        private readonly SnowdogNodeContent $content
     ) {
     }
 
@@ -126,7 +128,7 @@ class SnowdogActionTarget implements PreparingTargetInterface, RevertibleActionT
             'menu_id' => (int)$menu->getId(),
             'type' => $type,
             'title' => $title,
-            'content' => isset($in['content']) ? (string)$in['content'] : null,
+            'content' => $this->content->normalise($type, $in['content'] ?? null),
             'classes' => isset($in['classes']) ? (string)$in['classes'] : null,
             'target' => (bool)($in['target'] ?? false),
             'is_active' => (bool)($in['is_active'] ?? true),

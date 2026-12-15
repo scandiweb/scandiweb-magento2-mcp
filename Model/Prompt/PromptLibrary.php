@@ -9,6 +9,9 @@ namespace Scandiweb\Mcp\Model\Prompt;
  */
 class PromptLibrary
 {
+    /** The tools these prompts feed (sales_orders_attention, inventory_low_stock_report) accept at most 365 days. */
+    private const MAX_DAYS = 365;
+
     private const PROMPTS = [
         'daily_summary' => [
             'title' => 'Daily summary',
@@ -45,7 +48,7 @@ class PromptLibrary
             'title' => 'Orders needing attention',
             'description' => 'Stuck, on hold, payment review and paid-but-not-shipped orders, oldest first, with next steps.',
             'arguments' => [
-                'days' => 'Optional: an order is stuck after this many days without change. Default 3.',
+                'days' => 'Optional: an order is stuck after this many days without change, 1 to 365. Default 3.',
             ],
             'requires' => ['sales_orders_attention'],
             'optional' => ['sales_order_investigate'],
@@ -74,7 +77,7 @@ class PromptLibrary
             'title' => 'Low stock and restock plan',
             'description' => 'Out of stock, low stock and products that will run out soon at the current sales rate, as a restock plan.',
             'arguments' => [
-                'cover_days' => 'Optional: restock what lasts fewer days than this. Default 14.',
+                'cover_days' => 'Optional: restock what lasts fewer days than this, 1 to 365. Default 14.',
             ],
             'requires' => ['inventory_low_stock_report'],
             'optional' => ['inventory_stock_bulk_update'],
@@ -230,13 +233,16 @@ class PromptLibrary
                 continue;
             }
             $ok = match ($key) {
-                'store_id', 'days', 'cover_days', 'category_id' => ctype_digit($value) && (int)$value >= 1 && (int)$value <= 100000,
+                'store_id', 'category_id' => ctype_digit($value) && (int)$value >= 1 && (int)$value <= 100000,
+                'days', 'cover_days' => ctype_digit($value) && (int)$value >= 1 && (int)$value <= self::MAX_DAYS,
                 'period' => in_array($value, ['today', 'yesterday', 'last_7_days', 'last_30_days', 'this_month', 'last_month', 'this_year', 'last_year'], true),
                 'increment_id' => (bool)preg_match('/^[A-Za-z0-9_-]{1,50}$/', $value),
                 default => false,
             };
             if (!$ok) {
-                throw new \InvalidArgumentException(sprintf('Argument "%s" has an invalid value.', $key));
+                throw new \InvalidArgumentException(in_array($key, ['days', 'cover_days'], true)
+                    ? sprintf('Argument "%s" must be a whole number from 1 to %d.', $key, self::MAX_DAYS)
+                    : sprintf('Argument "%s" has an invalid value.', $key));
             }
             $out[$key] = $value;
         }

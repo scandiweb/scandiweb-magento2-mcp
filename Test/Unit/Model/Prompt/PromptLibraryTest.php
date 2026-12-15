@@ -85,4 +85,19 @@ class PromptLibraryTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $registry->getPrompt('daily_summary', [], ['catalog_product_search']);
     }
+
+    public function testDayArgumentsStayWithinWhatTheToolsAccept(): void
+    {
+        $registry = new PromptLibrary();
+        $text = $registry->getPrompt('low_stock_restock_plan', ['cover_days' => '365'], self::ALL)['messages'][0]['content']['text'];
+        $this->assertStringContainsString('with cover_days 365', $text);
+        foreach (['orders_needing_attention' => 'days', 'low_stock_restock_plan' => 'cover_days'] as $prompt => $argument) {
+            try {
+                $registry->getPrompt($prompt, [$argument => '366'], self::ALL);
+                $this->fail($argument . ' 366 accepted');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertSame(sprintf('Argument "%s" must be a whole number from 1 to 365.', $argument), $e->getMessage());
+            }
+        }
+    }
 }

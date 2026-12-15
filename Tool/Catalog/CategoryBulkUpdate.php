@@ -45,7 +45,7 @@ class CategoryBulkUpdate implements RoleScopedToolInterface
         return 'Proposes changes to up to ' . self::MAX_ROWS . ' category rows in one go, typically SEO texts (description, meta_title, '
             . 'meta_keywords, meta_description) for many categories and store views. Each row: category_id, optional store_id (omit for '
             . 'All Store Views), changes. The same category may appear once per store view. In a store view only the given fields get '
-            . 'store values; an empty value switches the field back to "Use Default Value". url_key only for All Store Views. '
+            . 'store values; an empty value switches the field back to "Use Default Value". After a url_key change the old URL 301-redirects if the store\'s permanent-redirect setting is on; a store view with its own url_key keeps its URL until it is changed there. '
             . 'Read the current texts first with catalog_category_get. Nothing changes until a human approves; one approval applies '
             . 'every row, one Revert restores every row exactly (including "Use Default Value"). Rows that already have the values are skipped.';
     }
@@ -93,8 +93,8 @@ class CategoryBulkUpdate implements RoleScopedToolInterface
             if (!$changes) {
                 return ToolOutcome::fail(sprintf('No changes for category %d.', $row['category_id']));
             }
-            if ($storeId && array_key_exists('url_key', $changes)) {
-                return ToolOutcome::fail(sprintf('Category %d, store view %d: URL keys can only be changed for All Store Views (leave out store_id).', $row['category_id'], $storeId));
+            if (!$storeId && array_key_exists('url_key', $changes) && trim((string)$changes['url_key']) === '') {
+                return ToolOutcome::fail(sprintf('Category %d: the URL key for All Store Views cannot be empty.', $row['category_id']));
             }
             $rows[] = ['ref' => CategoryRowTarget::ref((int)$row['category_id'], $storeId), 'changes' => $changes];
         }

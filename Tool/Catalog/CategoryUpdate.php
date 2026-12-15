@@ -23,7 +23,7 @@ class CategoryUpdate extends AbstractProposeTool implements RoleScopedToolInterf
     {
         return 'Proposes a change to one category: name, enabled, in menu, description, URL key, meta. Without store_id the values are '
             . 'for All Store Views; with store_id only for that store view: "before" null there means the store view uses the All Store Views value, and an empty value '
-            . 'switches back to it ("Use Default Value"). URL keys only for All Store Views. '
+            . 'switches back to it ("Use Default Value"). After a URL key change the old URL 301-redirects if the store\'s permanent-redirect setting is on; a store view that has its own URL key keeps its URL until it is changed there with store_id. '
             . 'Nothing is changed until a human approves; Revert puts the old values back. To move it, use catalog_category_move.';
     }
 
@@ -47,8 +47,9 @@ class CategoryUpdate extends AbstractProposeTool implements RoleScopedToolInterf
 
     public function invoke(array $arguments): \Scandiweb\Mcp\Api\Data\ToolOutcome
     {
-        if (!empty($arguments['store_id']) && array_key_exists('url_key', (array)($arguments['changes'] ?? []))) {
-            return \Scandiweb\Mcp\Api\Data\ToolOutcome::fail('URL keys can only be changed for All Store Views (leave out store_id); Magento rebuilds the URL rewrites then.');
+        $changes = (array)($arguments['changes'] ?? []);
+        if (empty($arguments['store_id']) && array_key_exists('url_key', $changes) && trim((string)$changes['url_key']) === '') {
+            return \Scandiweb\Mcp\Api\Data\ToolOutcome::fail('The URL key for All Store Views cannot be empty.');
         }
         return parent::invoke($arguments);
     }

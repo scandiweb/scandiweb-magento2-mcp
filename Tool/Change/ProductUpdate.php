@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Tool\Change;
 
+use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\RoleScopedToolInterface;
+
 class ProductUpdate extends AbstractProposeTool implements RoleScopedToolInterface
 {
     public function toolName(): string
@@ -18,7 +20,8 @@ class ProductUpdate extends AbstractProposeTool implements RoleScopedToolInterfa
 
     public function aiGuidance(): string
     {
-        return 'Proposes a change to one product (name, price, special price and dates, enabled, descriptions, meta, plus any extra attributes this store allowed; see the input schema for the exact list). '
+        return 'Proposes a change to one product (name, URL key, price, special price and dates, enabled, descriptions, meta, plus any extra attributes this store allowed; see the input schema for the exact list). '
+            . 'URL keys only without store_id; the old URL then 301-redirects if the store\'s permanent-redirect setting is on. '
             . 'Nothing is changed until a human approves it. With store_id the values are for that store view '
             . '(prices for its website when price scope is website); without it, the default scope, which a website with its own '
             . 'price overrides. To change what customers of a website pay, pass that website\'s store_id (see prices_by_website in catalog_product_get).';
@@ -40,6 +43,14 @@ class ProductUpdate extends AbstractProposeTool implements RoleScopedToolInterfa
     protected function requiredRefs(): array
     {
         return ['sku'];
+    }
+
+    public function invoke(array $arguments): ToolOutcome
+    {
+        if (!empty($arguments['store_id']) && array_key_exists('url_key', (array)($arguments['changes'] ?? []))) {
+            return ToolOutcome::fail('URL keys can only be changed for All Store Views (leave out store_id); Magento rebuilds the URL rewrites then.');
+        }
+        return parent::invoke($arguments);
     }
 
     protected function ref(array $arguments): string

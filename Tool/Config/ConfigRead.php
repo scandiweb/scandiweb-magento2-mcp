@@ -89,14 +89,16 @@ class ConfigRead implements RoleScopedToolInterface
                 $hidden++;
                 continue;
             }
+            $locked = $this->fields->lockedReason($p, $s['scope'], $s['scope_id']);
             $value = $f['sensitive'] ? null : $this->scopeConfig->getValue($p, $s['scope'] === 'default' ? 'default' : $s['scope'], $s['scope_code']);
             $items[] = array_filter([
                 'path' => $p,
                 'label' => $f['label'],
                 'value' => $f['sensitive'] ? '[secret: not shown]' : $value,
                 'value_label' => isset($f['options'][(string)$value]) ? $f['options'][(string)$value] : null,
-                'writable' => $f['writable'],
-                'why_not' => $f['why_not'],
+                'writable' => $f['writable'] && $locked === null,
+                'why_not' => $f['why_not'] ?? $locked,
+                'locked' => $locked !== null ? true : null,
                 'options' => $f['writable'] && $f['options'] ? array_slice($f['options'], 0, 40, true) : null,
                 'scopes' => $f['scopes'],
             ], fn($v, $k) => $v !== null || $k === 'value', ARRAY_FILTER_USE_BOTH);

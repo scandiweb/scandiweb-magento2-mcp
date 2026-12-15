@@ -80,7 +80,9 @@ class OrderActionPropose implements RoleScopedToolInterface
                 'required' => ['number'], 'additionalProperties' => false]]] + $notify,
             'track' => ['shipment' => ['type' => 'string', 'maxLength' => 50, 'description' => 'Shipment number; needed only when the order has several.']] + $track,
             'creditmemo' => $items + ['shipping_amount' => ['type' => 'number', 'minimum' => 0,
-                'description' => 'Shipping to refund. Default: all remaining shipping for a full refund, 0 when items are listed.']] + $notify,
+                'description' => 'Shipping to refund. Default: all remaining shipping for a full refund, 0 when items are listed.'],
+                'return_to_stock' => ['type' => 'boolean',
+                'description' => 'Put the refunded items back in stock. Default: the store setting "Automatically Return Credit Memo Item to Stock".']] + $notify,
             default => [],
         };
         return [

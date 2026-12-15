@@ -14,6 +14,7 @@ use Scandiweb\Mcp\Model\StoreConfig\FieldResolver;
 /**
  * One config value at one scope. ref = "<path>@<scope>:<scope_id>". The stored value at exactly that scope is
  * compared and written; null means "not set here, inherited" — reverting such a change removes the override again.
+ * An empty string is a value of its own (kind "config"), not "inherited".
  */
 class ConfigTarget implements ScopedAclTargetInterface
 {
@@ -49,7 +50,7 @@ class ConfigTarget implements ScopedAclTargetInterface
 
     public function getFields(): array
     {
-        return ['value' => 'text'];
+        return ['value' => 'config'];
     }
 
     public function load(string $ref, ?int $storeId): array
@@ -73,6 +74,9 @@ class ConfigTarget implements ScopedAclTargetInterface
         $field = $this->field($r['path']);
         if (!$field['writable']) {
             throw new LocalizedException(__('%1: %2', $r['path'], $field['why_not']));
+        }
+        if ($locked = $this->fields->lockedReason($r['path'], $r['scope'], $r['scope_id'])) {
+            throw new LocalizedException(__('%1: %2', $r['path'], $locked));
         }
         $value = $values['value'] ?? null;
         if ($value === null) {

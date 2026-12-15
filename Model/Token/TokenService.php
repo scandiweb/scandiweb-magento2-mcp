@@ -73,8 +73,12 @@ class TokenService
     /**
      * Rotates: the presented refresh token works once. A second use means it leaked,
      * so the whole family (every token descended from the same grant) is revoked.
+     * The new token keeps only the scopes the client is still allowed, so lowering a client's
+     * scopes reaches existing connections at their next refresh; with none left the family is revoked.
+     *
+     * @param string[] $allowedScopes the client's current allowed scopes
      */
-    public function refresh(string $refreshToken, string $clientId): ?array
+    public function refresh(string $refreshToken, string $clientId, array $allowedScopes): ?array
     {
         if (!str_starts_with($refreshToken, self::REFRESH_PREFIX)) {
             return null;
@@ -90,9 +94,14 @@ class TokenService
         if ((int)$row['revoked'] === 1 || (int)$row['refresh_expires_at'] <= $this->clock->now()) {
             return null;
         }
+        $scope = implode(' ', array_intersect(explode(' ', (string)$row['scope']), $allowedScopes));
+        if ($scope === '') {
+            $this->storage->revokeFamily((string)$row['family_id']);
+            return null;
+        }
         $this->storage->revoke((int)$row['entity_id']);
 
-        return $this->issue($clientId, (int)$row['admin_user_id'], (string)$row['scope'], (string)$row['family_id']);
+        return $this->issue($clientId, (int)$row['admin_user_id'], $scope, (string)$row['family_id']);
     }
 
     public function revoke(int $entityId): void

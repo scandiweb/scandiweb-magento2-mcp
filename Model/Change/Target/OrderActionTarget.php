@@ -6,6 +6,8 @@ namespace Scandiweb\Mcp\Model\Change\Target;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Module\Manager as ModuleManager;
+use Magento\Sales\Api\Data\CreditmemoCreationArgumentsExtensionInterfaceFactory;
 use Magento\Sales\Api\Data\CreditmemoCreationArgumentsInterfaceFactory;
 use Magento\Sales\Api\Data\CreditmemoItemCreationInterfaceFactory;
 use Magento\Sales\Api\Data\OrderStatusHistoryInterfaceFactory;
@@ -61,6 +63,7 @@ class OrderActionTarget implements RevertibleActionTargetInterface
         'creditmemo' => 'Create offline credit memo (refund)',
     ];
     private const NOTIFY_ACL = 'Magento_Sales::emails';
+    private const AUTO_RETURN = 'cataloginventory/item_options/auto_return';
 
     public function __construct(
         private readonly OrderRepositoryInterface $orderRepository,
@@ -82,7 +85,9 @@ class OrderActionTarget implements RevertibleActionTargetInterface
         private readonly PiiMasker $pii,
         private readonly Msi $msi,
         private readonly ShipmentCreationArgumentsInterfaceFactory $shipmentArgumentsFactory,
-        private readonly ShipmentCreationArgumentsExtensionInterfaceFactory $shipmentArgumentsExtensionFactory
+        private readonly ShipmentCreationArgumentsExtensionInterfaceFactory $shipmentArgumentsExtensionFactory,
+        private readonly CreditmemoCreationArgumentsExtensionInterfaceFactory $creditmemoArgumentsExtensionFactory,
+        private readonly ModuleManager $moduleManager
     ) {
     }
 
@@ -235,9 +240,18 @@ class OrderActionTarget implements RevertibleActionTargetInterface
                 } elseif ($qtys) {
                     $clean['shipping_amount'] = 0.0;
                 }
+                $clean['return_to_stock'] = isset($params['return_to_stock'])
+                    ? (bool)$params['return_to_stock']
+                    : $this->canReturnToStock() && $this->scopeConfig->isSetFlag(self::AUTO_RETURN, ScopeInterface::SCOPE_STORE, $order->getStoreId());
+                if ($clean['return_to_stock'] && !$this->canReturnToStock()) {
+                    throw new LocalizedException(__('This store cannot return refunded items to stock (Magento_SalesInventory is off). Propose the refund with return_to_stock false.'));
+                }
                 $preview = $this->creditmemoDocumentFactory->createFromOrder($order, $this->creditmemoItems($qtys), null, false, $this->creditmemoArguments($clean));
                 $lines[] = 'Creates a credit memo for: ' . $described . '.';
                 $lines[] = sprintf('Refund total: %s %s (shipping refunded: %s).', $this->money($preview->getGrandTotal()), $currency, $this->money($preview->getShippingAmount()));
+                $lines[] = $clean['return_to_stock']
+                    ? 'The refunded items go back to stock (salable quantity goes up).'
+                    : 'The refunded items are not returned to stock; stock stays as it is.';
                 $lines[] = 'Offline refund: Magento records the refund only. No money goes back through the payment gateway; refund it there by hand if needed.';
                 break;
         }
@@ -326,7 +340,7 @@ class OrderActionTarget implements RevertibleActionTargetInterface
                     ->setCarrierCode($t['carrier_code'])->setTitle($t['title'])->setTrackNumber($t['number']);
                 return ['track_id' => (int)$this->trackRepository->save($track)->getEntityId()];
             case 'creditmemo':
-                return ['creditmemo_id' => (int)$this->refundOrder->execute($id, $this->creditmemoItems((array)($p['items'] ?? [])), $notify, false, null, $this->creditmemoArguments($p))];
+                return ['creditmemo_id' => (int)$this->refundOrder->execute($id, $this->creditmemoItems((array)($p['items'] ?? [])), $notify, false, null, $this->creditmemoArguments($p, $order))];
         }
         return ['done' => $action];
     }
@@ -469,12 +483,51 @@ class OrderActionTarget implements RevertibleActionTargetInterface
         return $items;
     }
 
-    private function creditmemoArguments(array $params): ?\Magento\Sales\Api\Data\CreditmemoCreationArgumentsInterface
+    /**
+     * RefundOrder returns stock only for the order items listed in return_to_stock_items; the store's auto-return
+     * setting is applied by the admin form alone. Children are listed too, since MSI returns the child, not the parent.
+     */
+    private function creditmemoArguments(array $params, ?Order $order = null): ?\Magento\Sales\Api\Data\CreditmemoCreationArgumentsInterface
     {
-        if (!isset($params['shipping_amount'])) {
+        $returnIds = $order !== null && !empty($params['return_to_stock']) ? $this->returnToStockIds($order, (array)($params['items'] ?? [])) : [];
+        if (!isset($params['shipping_amount']) && !$returnIds) {
             return null;
         }
-        return $this->creditmemoArgumentsFactory->create()->setShippingAmount((float)$params['shipping_amount']);
+        $arguments = $this->creditmemoArgumentsFactory->create();
+        if (isset($params['shipping_amount'])) {
+            $arguments->setShippingAmount((float)$params['shipping_amount']);
+        }
+        if ($returnIds) {
+            $extension = $arguments->getExtensionAttributes() ?? $this->creditmemoArgumentsExtensionFactory->create();
+            $extension->setReturnToStockItems($returnIds);
+            $arguments->setExtensionAttributes($extension);
+        }
+        return $arguments;
+    }
+
+    private function canReturnToStock(): bool
+    {
+        return $this->moduleManager->isEnabled('Magento_SalesInventory');
+    }
+
+    /**
+     * @param array<int, float> $qtys refunded visible item id => qty; empty means everything left to refund
+     * @return int[]
+     */
+    private function returnToStockIds(Order $order, array $qtys): array
+    {
+        $ids = [];
+        foreach ($order->getAllVisibleItems() as $item) {
+            if ($qtys ? isset($qtys[(int)$item->getItemId()]) : (float)$item->getQtyToRefund() > 0) {
+                $ids[(int)$item->getItemId()] = true;
+                foreach ($item->getChildrenItems() as $child) {
+                    if ($child->isDummy() || (float)$child->getQtyToRefund() > 0) {
+                        $ids[(int)$child->getItemId()] = true;
+                    }
+                }
+            }
+        }
+        return array_keys($ids);
     }
 
     private function assertEmailEnabled(Order $order, string $path, string $what): void

@@ -85,6 +85,9 @@ class ImageFetcher
         if ($info[0] < 1 || $info[1] < 1 || $info[0] > self::MAX_SIDE || $info[1] > self::MAX_SIDE) {
             throw new LocalizedException(__('Image size %1x%2 is outside 1..%3 pixels.', $info[0], $info[1], self::MAX_SIDE));
         }
+        if (!$this->decodes($bytes, (int)$info[0], (int)$info[1])) {
+            throw new LocalizedException(__('The image at the URL is damaged: its data could not be read as a picture.'));
+        }
         return [
             'bytes' => $bytes,
             'sha256' => hash('sha256', $bytes),
@@ -94,6 +97,45 @@ class ImageFetcher
             'width' => (int)$info[0],
             'height' => (int)$info[1],
         ];
+    }
+
+    /**
+     * getimagesizefromstring() reads only the header, so the whole image is decoded once. Recoverable decode warnings
+     * (common in camera JPEGs) are not refused. Skipped without GD, and when decoding would not fit in the PHP memory
+     * limit (a fatal error there would hide the answer).
+     */
+    protected function decodes(string $bytes, int $width, int $height): bool
+    {
+        if (!function_exists('imagecreatefromstring') || !$this->fitsInMemory($width * $height * 6)) {
+            return true;
+        }
+        set_error_handler(static fn() => true);
+        try {
+            $image = imagecreatefromstring($bytes);
+        } catch (\Throwable) {
+            $image = false;
+        } finally {
+            restore_error_handler();
+        }
+        $ok = $image !== false;
+        unset($image);
+        return $ok;
+    }
+
+    private function fitsInMemory(int $bytes): bool
+    {
+        $limit = (string)ini_get('memory_limit');
+        if ($limit === '' || $limit === '-1') {
+            return true;
+        }
+        $value = (int)$limit;
+        $value *= match (strtolower(substr($limit, -1))) {
+            'g' => 1073741824,
+            'm' => 1048576,
+            'k' => 1024,
+            default => 1,
+        };
+        return memory_get_usage() + $bytes < $value;
     }
 
     public static function isPublic(string $ip): bool

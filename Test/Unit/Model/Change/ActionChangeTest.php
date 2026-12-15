@@ -49,7 +49,7 @@ class ActionChangeTest extends TestCase
         $clock = $this->createMock(Clock::class);
         $clock->method('now')->willReturn(1_800_000_000);
         return new ChangeService($repo, new TargetPool([$action]), $auth, $url, $clock, $this->createMock(LoggerInterface::class), $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class),
-            $this->allScope(), $this->createMock(\Scandiweb\Mcp\Model\Acl\ChangeScope::class));
+            $this->allScope(), $this->createMock(\Scandiweb\Mcp\Model\Acl\ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber());
     }
 
     public function testProposeApproveRunsOnceAndStoresResult(): void
@@ -63,6 +63,19 @@ class ActionChangeTest extends TestCase
         $this->assertSame('applied', $approved['status']);
         $this->assertSame(1, $action->runs);
         $this->assertSame(['rule_id' => 42], json_decode($repo->rows[$c['change_id']]['result'], true));
+    }
+
+    public function testApiCallResultIsScrubbedForRolesWithoutPii(): void
+    {
+        $action = new class extends FakeAction {
+            public function execute(array $payload): mixed { return ['id' => 5, 'email' => 'jane@shop.test', 'note' => 'mail jane@shop.test']; }
+        };
+        $repo = new FakeRepo($this->createMock(ResourceConnection::class));
+        $svc = $this->service($action, $repo);
+        $c = $svc->proposeAction(['client_id' => 'c', 'admin_user_id' => 1], 'api_propose', 'api_call', 'GET /V1/x', 'x', ['method' => 'POST', 'path' => '/V1/x', 'body' => '{}'], null);
+        $this->assertSame(['id' => 5, 'email' => '[redacted]', 'note' => 'mail [email]'], $svc->approve($c['change_id'], 1, 'admin')['result']);
+        $this->acl[] = 'Scandiweb_Mcp::pii';
+        $this->assertSame('jane@shop.test', $svc->present($repo->get($c['change_id']))['result']['email']);
     }
 
     public function testApproverNeedsRouteAcl(): void

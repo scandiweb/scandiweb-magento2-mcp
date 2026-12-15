@@ -40,9 +40,10 @@ class ProductBulkUpdate implements RoleScopedToolInterface
     public function aiGuidance(): string
     {
         return 'Proposes a change to up to ' . BatchTargetInterface::MAX_ROWS . ' products in one go: the same fields as catalog_product_update '
-            . '(price, special price and dates, enabled, texts, meta, allowed extra attributes). Give each product its own values in products[].changes, '
+            . '(URL key, price, special price and dates, enabled, texts, meta, allowed extra attributes). Give each product its own values in products[].changes, '
             . 'or one value for all in changes_for_all (a product\'s own value wins). For "-10%" compute each new price yourself from catalog_product_get / search. '
-            . 'Store scope works as in catalog_product_update (store_id = that store view; prices for its website when price scope is website). '
+            . 'Store scope works as in catalog_product_update (store_id = that store view; prices for its website when price scope is website; '
+            . 'URL keys only without store_id, the old URL then 301-redirects if the store\'s permanent-redirect setting is on). '
             . 'Nothing changes until a human approves; one approval applies all, one Revert restores all. Products that already have the values are skipped.';
     }
 
@@ -86,6 +87,9 @@ class ProductBulkUpdate implements RoleScopedToolInterface
             $changes = (array)($product['changes'] ?? []) + $common;
             if (!$changes) {
                 return ToolOutcome::fail(sprintf('No changes for SKU %s: give products[].changes or changes_for_all.', $product['sku']));
+            }
+            if (!empty($arguments['store_id']) && array_key_exists('url_key', $changes)) {
+                return ToolOutcome::fail(sprintf('SKU %s: URL keys can only be changed for All Store Views (leave out store_id).', $product['sku']));
             }
             $rows[] = ['ref' => $product['sku'], 'changes' => $changes];
         }

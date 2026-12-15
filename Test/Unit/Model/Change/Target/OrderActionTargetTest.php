@@ -7,6 +7,8 @@ use Magento\Framework\Api\SearchCriteria;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Module\Manager as ModuleManager;
+use Magento\Sales\Api\Data\CreditmemoCreationArgumentsExtensionInterfaceFactory;
 use Magento\Sales\Api\Data\CreditmemoCreationArgumentsInterfaceFactory;
 use Magento\Sales\Api\Data\CreditmemoItemCreationInterfaceFactory;
 use Magento\Sales\Api\Data\OrderSearchResultInterface;
@@ -38,6 +40,9 @@ class OrderActionTargetTest extends TestCase
     private ShipOrderInterface&MockObject $shipOrder;
     private OrderRepositoryInterface&MockObject $repository;
     private ?Msi $msi = null;
+    private RefundOrderInterface&MockObject $refundOrder;
+    private bool $autoReturn = false;
+    private bool $salesInventory = true;
 
     private function order(array $can = [], array $items = []): Order&MockObject
     {
@@ -72,6 +77,8 @@ class OrderActionTargetTest extends TestCase
 
     private function target(Order $order): OrderActionTarget
     {
+        $modules = $this->createMock(ModuleManager::class);
+        $modules->method('isEnabled')->willReturnCallback(fn() => $this->salesInventory);
         $this->repository = $this->createMock(OrderRepositoryInterface::class);
         $result = $this->createMock(OrderSearchResultInterface::class);
         $result->method('getItems')->willReturn([$order]);
@@ -83,27 +90,53 @@ class OrderActionTargetTest extends TestCase
         $criteria->method('create')->willReturn($this->createMock(SearchCriteria::class));
         $this->management = $this->createMock(OrderManagementInterface::class);
         $this->shipOrder = $this->createMock(ShipOrderInterface::class);
+        $this->refundOrder = $this->createMock(RefundOrderInterface::class);
+        $config = $this->createMock(ScopeConfigInterface::class);
+        $config->method('isSetFlag')->willReturnCallback(fn($path) => $path === 'cataloginventory/item_options/auto_return' && $this->autoReturn);
+        $documents = $this->createMock(CreditmemoDocumentFactory::class);
+        $documents->method('createFromOrder')->willReturn($this->createMock(\Magento\Sales\Api\Data\CreditmemoInterface::class));
+        $creditmemoArguments = $this->createMock(CreditmemoCreationArgumentsInterfaceFactory::class);
+        $creditmemoArguments->method('create')->willReturnCallback(fn() => new \Magento\Sales\Model\Order\Creditmemo\CreationArguments());
+        $creditmemoExtension = $this->createMock(CreditmemoCreationArgumentsExtensionInterfaceFactory::class);
+        $creditmemoExtension->method('create')->willReturnCallback(fn() => new class implements \Magento\Sales\Api\Data\CreditmemoCreationArgumentsExtensionInterface {
+            private ?array $items = null;
+
+            public function getReturnToStockItems(): ?array
+            {
+                return $this->items;
+            }
+
+            public function setReturnToStockItems($returnToStockItems)
+            {
+                $this->items = $returnToStockItems;
+                return $this;
+            }
+        });
+        $items = $this->createMock(CreditmemoItemCreationInterfaceFactory::class);
+        $items->method('create')->willReturnCallback(fn() => new \Magento\Sales\Model\Order\Creditmemo\ItemCreation());
         return new OrderActionTarget(
             $this->repository,
             $criteria,
             $this->management,
             $this->createMock(InvoiceOrderInterface::class),
             $this->shipOrder,
-            $this->createMock(RefundOrderInterface::class),
+            $this->refundOrder,
             $this->createMock(ShipmentRepositoryInterface::class),
             $this->createMock(ShipmentTrackRepositoryInterface::class),
             $this->createMock(ShipmentTrackInterfaceFactory::class),
             $this->createMock(ShipmentItemCreationInterfaceFactory::class),
             $this->createMock(ShipmentTrackCreationInterfaceFactory::class),
-            $this->createMock(CreditmemoItemCreationInterfaceFactory::class),
-            $this->createMock(CreditmemoCreationArgumentsInterfaceFactory::class),
-            $this->createMock(CreditmemoDocumentFactory::class),
+            $items,
+            $creditmemoArguments,
+            $documents,
             $this->createMock(OrderStatusHistoryInterfaceFactory::class),
-            $this->createMock(ScopeConfigInterface::class),
+            $config,
             $this->createMock(PiiMasker::class),
             $this->msi ?? $this->createMock(Msi::class),
             $this->argumentsFactory(),
-            $this->createMock(ShipmentCreationArgumentsExtensionInterfaceFactory::class)
+            $this->createMock(ShipmentCreationArgumentsExtensionInterfaceFactory::class),
+            $creditmemoExtension,
+            $modules
         );
     }
 
@@ -234,5 +267,49 @@ class OrderActionTargetTest extends TestCase
         $this->msi->method('partialReason')->willReturn('Multi-Source Inventory is only partly installed');
         $this->expectExceptionMessage('only partly installed');
         $this->target($this->order(['canShip' => true], [[7, 'tshirt', 3]]))->prepare('ship', '100000042', []);
+    }
+
+    public function testCreditmemoReturnsToStockByStoreSettingAndSaysSo(): void
+    {
+        $this->autoReturn = true;
+        $t = $this->target($this->order(['canCreditmemo' => true], [[7, 'tshirt', 2.0]]));
+        $p = $t->prepare('creditmemo', '100000042', [])['payload'];
+        $this->assertTrue($p['params']['return_to_stock']);
+        $this->assertContains('The refunded items go back to stock (salable quantity goes up).', $p['what_happens']);
+
+        $this->autoReturn = false;
+        $t = $this->target($this->order(['canCreditmemo' => true], [[7, 'tshirt', 2.0]]));
+        $p = $t->prepare('creditmemo', '100000042', [])['payload'];
+        $this->assertFalse($p['params']['return_to_stock']);
+        $this->assertContains('The refunded items are not returned to stock; stock stays as it is.', $p['what_happens']);
+        $this->refundOrder->expects($this->once())->method('execute')->with(42, [], false, false, null, null)->willReturn(9);
+        $this->assertSame(['creditmemo_id' => 9], $t->execute($p));
+    }
+
+    public function testReturnToStockIsRefusedWhenTheStoreCannotDoIt(): void
+    {
+        $this->autoReturn = true;
+        $this->salesInventory = false;
+        $t = $this->target($this->order(['canCreditmemo' => true], [[7, 'tshirt', 2.0]]));
+        $this->assertFalse($t->prepare('creditmemo', '100000042', [])['payload']['params']['return_to_stock']);
+        $this->expectExceptionMessage('cannot return refunded items to stock');
+        $t->prepare('creditmemo', '100000042', ['return_to_stock' => true]);
+    }
+
+    public function testCreditmemoWithReturnToStockListsRefundedItemsAndTheirChildren(): void
+    {
+        $order = $this->order(['canCreditmemo' => true], [[7, 'shirt', 2.0], [8, 'mug', 1.0]]);
+        $child = $this->getMockBuilder(Order\Item::class)->disableOriginalConstructor()->onlyMethods(['getItemId', 'isDummy'])->getMock();
+        $child->method('getItemId')->willReturn(70);
+        $child->method('isDummy')->willReturn(true);
+        $order->getAllVisibleItems()[0]->addChildItem($child);
+        $t = $this->target($order);
+        $p = $t->prepare('creditmemo', '100000042', ['items' => [['sku' => 'shirt', 'qty' => 1]], 'return_to_stock' => true])['payload'];
+        $this->assertTrue($p['params']['return_to_stock']);
+        $this->refundOrder->expects($this->once())->method('execute')
+            ->with(42, $this->anything(), false, false, null, $this->callback(
+                fn($a) => $a->getExtensionAttributes()->getReturnToStockItems() === [7, 70] && (float)$a->getShippingAmount() === 0.0
+            ))->willReturn(9);
+        $t->execute($p);
     }
 }

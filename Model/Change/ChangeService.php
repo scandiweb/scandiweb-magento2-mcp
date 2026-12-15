@@ -10,8 +10,10 @@ use Psr\Log\LoggerInterface;
 use Scandiweb\Mcp\Model\Acl\AdminScope;
 use Scandiweb\Mcp\Model\Acl\ChangeScope;
 use Scandiweb\Mcp\Model\Acl\RoleScope;
+use Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber;
 use Scandiweb\Mcp\Model\Clock;
 use Scandiweb\Mcp\Model\Telemetry\Policy;
+use Scandiweb\Mcp\Model\Tool\PiiMasker;
 
 /**
  * Writes never happen when the AI asks. The AI proposes; a human approves; only then the change is applied,
@@ -22,6 +24,8 @@ class ChangeService
     public const TTL = 7 * 86400;
     private const MAX_TEXT = 65000;
     private const DIFF_BEFORE_MAX = 1500;
+    /** before_values and after_values are MEDIUMTEXT columns holding JSON. */
+    private const MAX_STORED = 16777215;
 
     public function __construct(
         private readonly ChangeRepository $repository,
@@ -32,7 +36,8 @@ class ChangeService
         private readonly LoggerInterface $logger,
         private readonly Policy $policy,
         private readonly AdminScope $adminScope,
-        private readonly ChangeScope $changeScope
+        private readonly ChangeScope $changeScope,
+        private readonly SensitiveDataScrubber $scrubber
     ) {
     }
 
@@ -52,6 +57,7 @@ class ChangeService
         if (!$after) {
             throw new LocalizedException(__('Nothing would change: the values are already like that.'));
         }
+        $this->assertStorable([$before], [$after], false);
         $uuid = $this->repository->insert([
             'client_id' => (string)$identity['client_id'],
             'admin_user_id' => (int)$identity['admin_user_id'],
@@ -157,6 +163,7 @@ class ChangeService
         if (!$after) {
             throw new LocalizedException(__('Nothing would change: the values are already like that.'));
         }
+        $this->assertStorable(array_column($before, 'values'), array_column($after, 'values'), true);
         $fieldList = implode(', ', array_keys($changedFields));
         $uuid = $this->repository->insert([
             'client_id' => (string)$identity['client_id'],
@@ -369,8 +376,18 @@ class ChangeService
         try {
             $target->applyRows($values, $change['store_id']);
         } catch (\Throwable $e) {
+            $message = $e instanceof LocalizedException ? $e->getMessage() : 'internal error (ref ' . $this->logError($e) . ')';
+            $refs = array_keys($values);
+            $approved = array_values(array_filter($change['after_values']['rows'], fn($r) => in_array((string)$r['ref'], $refs, true)));
+            if (!$this->restoreRows($target, $change['store_id'], $approved)) {
+                $this->repository->transition($uuid, 'reverting', 'failed', ['error' => sprintf(
+                    'Revert failed part-way (%s) and putting the rows back failed too. Check these rows by hand: %s',
+                    rtrim((string)$message, '.'), $this->listSome($refs)
+                )]);
+                throw new LocalizedException(__('Revert failed part-way and the rows could not be put back. Check these rows by hand: %1', $this->listSome($refs)));
+            }
             $this->repository->transition($uuid, 'reverting', 'applied');
-            throw new LocalizedException(__('Revert failed: %1', $e instanceof LocalizedException ? $e->getMessage() : 'internal error (ref ' . $this->logError($e) . ')'));
+            throw new LocalizedException(__('Revert failed: %1 Nothing was reverted.', rtrim((string)$message, '.') . '.'));
         }
         $note = sprintf('Reverted %d of %d rows by admin %d at %s.', count($rows), $total, $adminId, gmdate('Y-m-d H:i:s', $this->clock->now()));
         $extra = ['error' => $note];
@@ -412,7 +429,7 @@ class ChangeService
         return $conflicts;
     }
 
-    private function restoreRows(BatchTargetInterface $target, ?int $storeId, array $rows): void
+    private function restoreRows(BatchTargetInterface $target, ?int $storeId, array $rows): bool
     {
         $values = [];
         foreach ($rows as $row) {
@@ -420,8 +437,35 @@ class ChangeService
         }
         try {
             $target->applyRows($values, $storeId);
+            return true;
         } catch (\Throwable $e) {
             $this->logError($e);
+            return false;
+        }
+    }
+
+    /**
+     * Refuses a proposal whose JSON would not fit its column, naming the field that holds the most text.
+     */
+    private function assertStorable(array $before, array $after, bool $batch): void
+    {
+        foreach ([$before, $after] as $rows) {
+            if (strlen((string)json_encode($rows, JSON_UNESCAPED_UNICODE)) <= self::MAX_STORED) {
+                continue;
+            }
+            $sizes = [];
+            foreach ($rows as $values) {
+                foreach ($values as $field => $value) {
+                    $sizes[$field] = ($sizes[$field] ?? 0) + strlen((string)json_encode($value, JSON_UNESCAPED_UNICODE));
+                }
+            }
+            arsort($sizes);
+            throw new LocalizedException(__(
+                '"%1" holds too much text (%2 MB) to keep for review and Revert. %3',
+                array_key_first($sizes),
+                round((float)reset($sizes) / 1048576, 1),
+                $batch ? 'Propose fewer rows at a time.' : 'Change it in the admin.'
+            ));
         }
     }
 
@@ -525,9 +569,21 @@ class ChangeService
             'expires_at' => gmdate('Y-m-d H:i:s', $change['expires_at']),
             'decided_via' => $change['decided_via'] ?? null,
             'error' => $change['error'] ?? null,
-            'result' => isset($change['result']) && $change['result'] !== null ? json_decode((string)$change['result'], true) : null,
+            'result' => $this->result($change),
             'review_url' => $this->backendUrl->getUrl('scandiweb_mcp/change/view', ['_nosecret' => true, '_query' => ['id' => $change['uuid']]]),
         ];
+    }
+
+    /**
+     * A REST call's result is the raw API response; it reaches the AI as scrubbed as api_get output.
+     */
+    private function result(array $change): mixed
+    {
+        $result = isset($change['result']) && $change['result'] !== null ? json_decode((string)$change['result'], true) : null;
+        if ($result !== null && $change['target_type'] === 'api_call' && !$this->authorization->isAllowed(PiiMasker::RESOURCE)) {
+            return $this->scrubber->scrub($result);
+        }
+        return $result;
     }
 
     /**
@@ -659,7 +715,7 @@ class ChangeService
 
     private function normalise(string $kind, mixed $value, string $field, bool $fromStore = false): mixed
     {
-        if ($value === null || $value === '') {
+        if ($value === null || ($value === '' && $kind !== 'config')) {
             if (!$fromStore && $kind === 'string') {
                 throw new LocalizedException(__('%1 cannot be empty.', $field));
             }
@@ -687,7 +743,7 @@ class ChangeService
                 return substr((string)$value, 0, 10);
             default:
                 $value = (string)$value;
-                if (mb_strlen($value) > self::MAX_TEXT) {
+                if (!$fromStore && mb_strlen($value) > self::MAX_TEXT) {
                     throw new LocalizedException(__('%1 is too long.', $field));
                 }
                 return $value;

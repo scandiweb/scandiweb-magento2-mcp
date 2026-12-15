@@ -13,6 +13,7 @@ use Magento\Framework\DB\Sql\Expression;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
+use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Scandiweb\Mcp\Model\Acl\AdminScope;
 use Scandiweb\Mcp\Model\Clock;
@@ -77,11 +78,12 @@ class SalesReport
     }
 
     /**
-     * @return array{label: string, from: string, to: string, from_utc: string, to_utc_exclusive: string, timezone: string}
+     * @param int[]|null $storeIds the report's store filter (see storeIds()); its timezone sets the day boundaries
+     * @return array{label: string, from: string, to: string, from_utc: string, to_utc_exclusive: string, timezone: string, timezone_note?: string}
      */
-    public function period(?array $spec, string $default = 'last_30_days'): array
+    public function period(?array $spec, string $default = 'last_30_days', ?array $storeIds = null): array
     {
-        $tz = new \DateTimeZone($this->timezone->getConfigTimezone() ?: 'UTC');
+        [$tz, $tzNote] = $this->timezoneFor($storeIds);
         $today = (new \DateTimeImmutable('@' . $this->clock->now()))->setTimezone($tz)->setTime(0, 0);
         $spec = $spec ?: ['preset' => $default];
         if (isset($spec['from']) || isset($spec['to'])) {
@@ -115,7 +117,32 @@ class SalesReport
             'from_utc' => $from->setTimezone($utc)->format('Y-m-d H:i:s'),
             'to_utc_exclusive' => $to->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s'),
             'timezone' => $tz->getName(),
-        ];
+        ] + ($tzNote !== null ? ['timezone_note' => $tzNote] : []);
+    }
+
+    /**
+     * @return array{0: \DateTimeZone, 1: ?string} the filtered stores' timezone, or the default one when they differ
+     */
+    private function timezoneFor(?array $storeIds): array
+    {
+        $default = $this->timezone->getConfigTimezone() ?: 'UTC';
+        $zones = [];
+        foreach ($storeIds ?? [] as $id) {
+            try {
+                $code = $this->storeManager->getStore($id)->getCode();
+            } catch (NoSuchEntityException) {
+                continue;
+            }
+            $zones[$this->timezone->getConfigTimezone(ScopeInterface::SCOPE_STORE, $code) ?: $default] = true;
+        }
+        if (count($zones) > 1) {
+            return [new \DateTimeZone($default), sprintf(
+                'The selected store views use different timezones (%s); days follow the default timezone %s.',
+                implode(', ', array_keys($zones)),
+                $default
+            )];
+        }
+        return [new \DateTimeZone($zones ? array_key_first($zones) : $default), null];
     }
 
     /**

@@ -35,6 +35,7 @@ class ProductCreateDeleteTargetTest extends TestCase
     private array $products = [];
     private int $orderLines = 0;
     private array $deleted = [];
+    private ?\Throwable $categoryError = null;
     private array $websites = [2 => 'uk', 3 => 'roi'];
 
     private function product(array $data): Product
@@ -71,8 +72,17 @@ class ProductCreateDeleteTargetTest extends TestCase
         $repo->method('getById')->willReturnCallback(fn($id) => $this->product($this->byId((int)$id)));
         $repo->method('deleteById')->willReturnCallback(function ($sku) {
             $this->deleted[] = $sku;
+            unset($this->products[$sku]);
             return true;
         });
+        $repo->method('save')->willReturnCallback(function ($p) {
+            $this->products[$p->getSku()] = ['id' => 61, 'sku' => $p->getSku()];
+            $p->setId(61);
+            return $p;
+        });
+        $links = $this->createMock(CategoryLinkManagementInterface::class);
+        $links->method('assignProductToCategories')->willReturnCallback(fn() => $this->categoryError
+            ? throw $this->categoryError : true);
         $orders = $this->createMock(OrderItemRepositoryInterface::class);
         $results = $this->createMock(OrderItemSearchResultInterface::class);
         $results->method('getTotalCount')->willReturnCallback(fn() => $this->orderLines);
@@ -97,8 +107,9 @@ class ProductCreateDeleteTargetTest extends TestCase
         $scope->method('names')->willReturn('uk');
         $scope->method('run')->willReturnCallback(fn($fn) => $fn());
         return new ProductCreateTarget($repo, $factory, $resource, $this->createMock(StockRegistryInterface::class),
-            $this->createMock(CategoryLinkManagementInterface::class), $this->createMock(CategoryCollectionFactory::class),
-            $this->createMock(ProductCollectionFactory::class), $setFactory, $eav, $orders, $builder, $scope, $this->createMock(Copier::class), new \Scandiweb\Mcp\Model\Catalog\DuplicateRequest());
+            $links, $this->createMock(CategoryCollectionFactory::class),
+            $this->createMock(ProductCollectionFactory::class), $setFactory, $eav, $orders, $builder, $scope, $this->createMock(Copier::class), new \Scandiweb\Mcp\Model\Catalog\DuplicateRequest(),
+            $this->createMock(\Psr\Log\LoggerInterface::class));
     }
 
     public function testCreateValidation(): void
@@ -124,6 +135,30 @@ class ProductCreateDeleteTargetTest extends TestCase
         $this->assertStringContainsString('price is 0', $text);
         $this->assertStringContainsString('<iframe>', $text);
         $this->assertStringContainsString('No weight', $text);
+    }
+
+    public function testFailedCreateLeavesNoProductBehind(): void
+    {
+        $payload = ['action' => 'create', 'params' => ['sku' => 'NEW', 'name' => 'Apron', 'price' => 9.5, 'attribute_set_id' => 4,
+            'website_ids' => [2], 'enabled' => false, 'visibility' => 'catalog_search', 'qty' => 3.0, 'weight' => 1.0,
+            'url_key' => null, 'description' => null, 'short_description' => null, 'category_ids' => [10]]];
+        $this->categoryError = new LocalizedException(__('Category 10 is locked.'));
+        try {
+            $this->create()->execute($payload);
+            $this->fail('expected failure');
+        } catch (LocalizedException $e) {
+            $this->assertSame('Category 10 is locked. Nothing was created.', $e->getMessage());
+        }
+        $this->assertSame(['NEW'], $this->deleted);
+        $this->assertArrayNotHasKey('NEW', $this->products, 'the SKU is free to propose again');
+
+        $this->categoryError = new \RuntimeException('SQLSTATE deadlock');
+        try {
+            $this->create()->execute($payload);
+            $this->fail('expected failure');
+        } catch (LocalizedException $e) {
+            $this->assertSame('Internal error. Nothing was created.', $e->getMessage());
+        }
     }
 
     public function testDuplicateOnlySimpleOrVirtual(): void

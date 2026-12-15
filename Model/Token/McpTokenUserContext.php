@@ -5,6 +5,8 @@ namespace Scandiweb\Mcp\Model\Token;
 
 use Magento\Authorization\Model\UserContextInterface;
 use Magento\Framework\Webapi\Request;
+use Magento\Store\Model\StoreManagerInterface;
+use Magento\Webapi\Controller\PathProcessor;
 use Scandiweb\Mcp\Model\Server\RequestProcessor;
 
 /**
@@ -13,6 +15,8 @@ use Scandiweb\Mcp\Model\Server\RequestProcessor;
  *
  * Only on the MCP endpoint: CompositeUserContext serves the whole REST API, and an MCP token must
  * never work as a general admin token there (that would bypass scopes, the write gate and the audit).
+ * The path is matched exactly, with the same test as the endpoint itself: a suffix match let core routes
+ * with a free trailing parameter (/V1/products/:sku/links/:type/:linkedSku) run as the admin.
  */
 class McpTokenUserContext implements UserContextInterface
 {
@@ -22,7 +26,8 @@ class McpTokenUserContext implements UserContextInterface
     public function __construct(
         private readonly Request $request,
         private readonly TokenService $tokenService,
-        private readonly AdminUserChecker $adminUserChecker
+        private readonly AdminUserChecker $adminUserChecker,
+        private readonly StoreManagerInterface $storeManager
     ) {
     }
 
@@ -50,11 +55,12 @@ class McpTokenUserContext implements UserContextInterface
 
     private function resolve(): ?array
     {
-        if (!str_ends_with(rtrim((string)$this->request->getPathInfo(), '/'), RequestProcessor::PATH)) {
-            return null;
-        }
         $header = (string)$this->request->getHeader('Authorization');
         if (!preg_match('/^Bearer\s+(' . preg_quote(TokenService::PREFIX, '/') . '\S+)$/i', trim($header), $m)) {
+            return null;
+        }
+        $storeCodes = [...array_keys($this->storeManager->getStores(false, true)), PathProcessor::ALL_STORE_CODE];
+        if (!RequestProcessor::isEndpointPath((string)$this->request->getPathInfo(), array_map('strval', $storeCodes))) {
             return null;
         }
         $identity = $this->tokenService->verify($m[1]);

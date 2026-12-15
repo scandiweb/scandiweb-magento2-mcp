@@ -58,9 +58,24 @@ class CategoryBulkChangeTest extends TestCase
             return $resource;
         });
         $resource->method('save')->willReturnCallback(function ($c) use ($resource) {
-            foreach ($this->db[$c->getId()][0] as $field => $_) {
-                $this->db[$c->getId()][0][$field] = $c->getData($field);
+            $id = $c->getId();
+            $store = (int)$c->getData('store_id');
+            $this->history[$id] = $c->getData('save_rewrites_history');
+            if ($store === 0) {
+                foreach ($this->db[$id][0] as $field => $_) {
+                    $this->db[$id][0][$field] = $c->getData($field);
+                }
+                return $resource;
             }
+            // In a store view a resource save writes the values that differ from what the store view showed.
+            $shown = ($this->db[$id][$store] ?? []) + $this->db[$id][0];
+            $written = [];
+            foreach ($shown as $field => $value) {
+                if ($c->getData($field) !== $value) {
+                    $written[$field] = $this->db[$id][$store][$field] = $c->getData($field);
+                }
+            }
+            $this->storeSaves[] = [$id, $store, $written, $c->getData('save_rewrites_history')];
             return $resource;
         });
         $resource->method('saveAttribute')->willReturnCallback(function ($c, $field) use ($resource) {
@@ -90,10 +105,14 @@ class CategoryBulkChangeTest extends TestCase
         $overridden->method('containsValue')->willReturnCallback(
             fn($type, $c, $field, $store) => array_key_exists($field, $this->db[$c->getId()][$store] ?? [])
         );
-        return new CategoryTarget($factory, $resource, $scope, $overridden);
+        $config = $this->createMock(\Magento\Framework\App\Config\ScopeConfigInterface::class);
+        $config->method('isSetFlag')->with(CategoryTarget::SAVE_REWRITES_HISTORY)->willReturn(true);
+        return new CategoryTarget($factory, $resource, $scope, $overridden, $config);
     }
 
     private array $deleted = [];
+    private array $history = [];
+    private array $storeSaves = [];
 
     private function categoryFields(): array
     {
@@ -127,7 +146,7 @@ class CategoryBulkChangeTest extends TestCase
         $admin->method('forAdmin')->willReturn($role);
         return new ChangeService($this->repo, new TargetPool([new BatchTarget($this->rowTarget(), 'category_bulk', 'Category', 'categories')]),
             $auth, $url, $clock, $this->createMock(LoggerInterface::class), $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class),
-            $admin, $this->createMock(ChangeScope::class));
+            $admin, $this->createMock(ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber());
     }
 
     private function propose(array $rows, ?RoleScope $role = null): array
@@ -176,6 +195,99 @@ class CategoryBulkChangeTest extends TestCase
         $this->assertCount(3, $this->deleted);
         $this->assertSame($before[11], $this->db[11]);
         $this->assertSame($before[10][0], $this->db[10][0]);
+    }
+
+    public function testUrlKeyChangeKeepsARedirectWhenTheStoreSettingIsOn(): void
+    {
+        $target = $this->categoryTarget();
+        $target->apply('10', null, ['meta_title' => 'Men clothing']);
+        $this->assertNull($this->history[10]);
+        $target->apply('10', null, ['url_key' => 'men-clothing']);
+        $this->assertTrue($this->history[10]);
+    }
+
+    public function testUrlKeyInAStoreViewIsSavedAloneThroughAResourceSave(): void
+    {
+        $this->db[10][0]['url_key'] = 'men';
+        $target = $this->categoryTarget();
+        $target->apply('10', 2, ['meta_title' => 'Men UK', 'url_key' => 'men-uk']);
+        $this->assertSame(['meta_title' => 'Men UK', 'url_key' => 'men-uk'], $this->db[10][2]);
+        $this->assertSame([[10, 2, ['url_key' => 'men-uk'], true]], $this->storeSaves, 'only the URL key, with the redirect setting');
+        $this->assertSame('men', $this->db[10][0]['url_key'], 'All Store Views keeps its key');
+        $this->assertSame([], $this->deleted);
+    }
+
+    public function testEmptyUrlKeyInAStoreViewSwitchesBackToTheDefault(): void
+    {
+        $this->db[11][0]['url_key'] = 'women';
+        $this->db[11][2]['url_key'] = 'women-uk';
+        $this->categoryTarget()->apply('11', 2, ['url_key' => '']);
+        $this->assertSame([[11, 2, ['url_key' => 'women'], true]], $this->storeSaves, 'the store view gets the All Store Views key and URL first');
+        $this->assertSame(['meta_title' => 'Women UK'], $this->db[11][2], 'then its own row is removed ("Use Default Value")');
+        $this->assertSame([['attribute_id = ?' => 5, 'store_id = ?' => 2, 'row_id = ?' => 11]], $this->deleted);
+        $this->assertSame('women', $this->db[11][0]['url_key']);
+    }
+
+    public function testStoreViewUrlKeyChangeAppliesAndRevertsExactly(): void
+    {
+        $this->db[11][0]['url_key'] = 'women';
+        $this->db[11][2]['url_key'] = 'women-uk';
+        $this->db[10][0]['url_key'] = 'men';
+        $before = $this->db;
+        $r = $this->propose([['ref' => '11@2', 'changes' => ['url_key' => '']], ['ref' => '10@2', 'changes' => ['url_key' => 'men-uk']]]);
+        $service = $this->service(RoleScope::all());
+        $this->assertSame('applied', $service->approve($r['change_id'], 1, 'admin')['status']);
+        $this->assertArrayNotHasKey('url_key', $this->db[11][2]);
+        $this->assertSame('men-uk', $this->db[10][2]['url_key']);
+        $this->assertSame('reverted', $service->revert($r['change_id'], 1)['status']);
+        $this->assertSame('women-uk', $this->db[11][2]['url_key']);
+        $this->assertSame($before[11], $this->db[11]);
+        $this->assertSame($before[10][0], $this->db[10][0]);
+        $this->assertArrayNotHasKey('url_key', $this->db[10][2]);
+    }
+
+    public function testEmptyUrlKeyForAllStoreViewsIsRefused(): void
+    {
+        $this->db[10][0]['url_key'] = 'men';
+        foreach (['', null] as $empty) {
+            try {
+                $this->categoryTarget()->apply('10', null, ['url_key' => $empty]);
+                $this->fail('empty All Store Views url_key accepted');
+            } catch (LocalizedException $e) {
+                $this->assertSame('The URL key for All Store Views cannot be empty.', $e->getMessage());
+            }
+        }
+        $this->assertSame('men', $this->db[10][0]['url_key']);
+        $this->assertNull($this->history[10] ?? null, 'nothing saved');
+    }
+
+    public function testUrlKeyPattern(): void
+    {
+        $target = $this->categoryTarget();
+        $this->assertSame('summer-sale-2', $target->validateValue('url_key', ' Summer-Sale-2 '));
+        $this->assertSame('', $target->validateValue('url_key', ''), 'empty is "Use Default Value" in a store view');
+        foreach (['blue_dress', 'summer-', '-summer', 'a--b', 'kids wear'] as $bad) {
+            try {
+                $target->validateValue('url_key', $bad);
+                $this->fail(sprintf('url_key "%s" accepted', $bad));
+            } catch (LocalizedException $e) {
+                $this->assertStringContainsString('single "-"', $e->getMessage());
+            }
+        }
+    }
+
+    public function testAllStoreViewsUrlKeyChangeNamesStoreViewsWithTheirOwnKey(): void
+    {
+        $this->db[10][0]['url_key'] = 'men';
+        $this->db[10][3] = ['url_key' => 'men-ie'];
+        $target = $this->categoryTarget();
+        $warnings = $target->advise('10', null, ['url_key' => 'men'], ['url_key' => 'men-clothing']);
+        $this->assertCount(1, $warnings);
+        $this->assertStringContainsString('roi_view (store_id 3)', $warnings[0]);
+        $this->assertStringNotContainsString('uk_view', $warnings[0]);
+        $this->assertSame([], $target->advise('10', 2, ['url_key' => null], ['url_key' => 'men-uk']), 'not for a store view change');
+        $this->assertSame([], $target->advise('10', null, ['meta_title' => 'Men'], ['meta_title' => 'M']), 'not without url_key');
+        $this->assertSame([], $target->advise('11', null, ['url_key' => 'women'], ['url_key' => 'ladies']), 'no store view has its own key');
     }
 
     public function testConflictInOneStoreViewRowStopsTheApproval(): void

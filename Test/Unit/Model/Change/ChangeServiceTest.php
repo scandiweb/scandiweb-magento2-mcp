@@ -30,6 +30,17 @@ class FakeTarget implements TargetInterface
     public function apply(string $ref, ?int $storeId, array $values): void { $this->applied++; $this->values = $values + $this->values; }
 }
 
+class FakeConfig implements TargetInterface
+{
+    public ?string $value = '';
+
+    public function getType(): string { return 'config'; }
+    public function requiredPermission(): string { return 'Magento_Config::config'; }
+    public function getFields(): array { return ['value' => 'config']; }
+    public function load(string $ref, ?int $storeId): array { return ['label' => $ref, 'values' => ['value' => $this->value]]; }
+    public function apply(string $ref, ?int $storeId, array $values): void { $this->value = $values['value']; }
+}
+
 class FakeRepo extends ChangeRepository
 {
     public array $rows = [];
@@ -120,6 +131,7 @@ class ChangeServiceTest extends TestCase
     }
 
     private FakeTarget $target;
+    private FakeConfig $config;
     private FakeRepo $repo;
     private bool $allowed = true;
     private int $now = 1_800_000_000;
@@ -146,8 +158,8 @@ class ChangeServiceTest extends TestCase
             $this->scopeChecks[] = [$type, $ref, $storeId, $values];
             $scope->assert($scope->hasStore((int)$storeId));
         });
-        return new ChangeService($this->repo, new TargetPool([$this->target]), $auth, $url, $clock, $this->createMock(LoggerInterface::class),
-            $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class), $adminScope, $changeScope);
+        return new ChangeService($this->repo, new TargetPool([$this->target, $this->config ??= new FakeConfig()]), $auth, $url, $clock, $this->createMock(LoggerInterface::class),
+            $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class), $adminScope, $changeScope, new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber());
     }
 
     private function propose(array $changes = ['price' => '12.5']): array
@@ -241,6 +253,44 @@ class ChangeServiceTest extends TestCase
         $this->service()->approve($id, 1, 'admin');
         $this->assertSame('reverted', $this->service()->revert($id, 1)['status']);
         $this->assertSame(10.0, $this->target->values['price']);
+    }
+
+    public function testLongStoredTextDoesNotBlockOtherChanges(): void
+    {
+        $this->service();
+        $this->target->values['name'] = str_repeat('a', 70000);
+        $id = $this->propose()['change_id'];
+        $this->service()->approve($id, 1, 'admin');
+        $this->assertSame('reverted', $this->service()->revert($id, 1)['status']);
+        try {
+            $this->propose(['name' => str_repeat('b', 70000)]);
+            $this->fail('long proposed text accepted');
+        } catch (LocalizedException $e) {
+            $this->assertStringContainsString('name is too long', $e->getMessage());
+        }
+    }
+
+    public function testStoredTextTooBigToKeepIsRefusedNamingTheField(): void
+    {
+        $this->service();
+        $this->target->values['name'] = str_repeat('a', 17_000_000);
+        $this->expectExceptionMessage('"name" holds too much text');
+        $this->propose(['name' => 'Shirt']);
+    }
+
+    public function testConfigKeepsEmptyValueApartFromInherited(): void
+    {
+        $svc = $this->service();
+        $c = $svc->propose($this->identity, 'config_update', 'config', 'a/b/c@default:0', null, ['value' => null], null);
+        $this->assertSame(['value' => ['before' => '', 'after' => null]], $c['diff']);
+        $svc->approve($c['change_id'], 1, 'admin');
+        $this->assertNull($this->config->value);
+        $svc->revert($c['change_id'], 1);
+        $this->assertSame('', $this->config->value, 'revert puts the empty value back, not "inherit"');
+
+        $this->config->value = null;
+        $c = $svc->propose($this->identity, 'config_update', 'config', 'a/b/c@default:0', null, ['value' => ''], null);
+        $this->assertSame(['value' => ['before' => null, 'after' => '']], $c['diff']);
     }
 
     public function testRevertRefusesWhenEditedAfterwards(): void

@@ -113,6 +113,7 @@
         <column xsi:type="timestamp" name="decided_at" nullable="true"/>
         <column xsi:type="text" name="error" nullable="true"/>
         <column xsi:type="mediumtext" name="result" nullable="true" comment="JSON output of an approved API call"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP" comment="Last status change"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="entity_id"/>
         </constraint>

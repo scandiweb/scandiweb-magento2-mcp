@@ -45,7 +45,7 @@ class ConfigUpdate implements RoleScopedToolInterface
     public function aiGuidance(): string
     {
         return 'Proposes changes to Stores → Configuration settings for one scope: {"changes": {"path": "new value", ...}}. '
-            . 'Dropdown values may be given as the option value or its label. null removes the override at this scope (inherit again). '
+            . 'Dropdown values may be given as the option value or its label. null removes the override at this scope (inherit again); "" stores an empty value. '
             . 'Each setting becomes a pending change; nothing changes until a human approves. Check config_get first: only "writable" settings are accepted.';
     }
 
@@ -103,6 +103,10 @@ class ConfigUpdate implements RoleScopedToolInterface
             }
             if (!in_array($s['scope'], $f['scopes'], true)) {
                 $refused[$path] = 'This setting cannot be set at ' . $s['scope'] . ' scope (allowed: ' . implode(', ', $f['scopes']) . ').';
+                continue;
+            }
+            if ($locked = $this->fields->lockedReason($path, $s['scope'], $s['scope_id'])) {
+                $refused[$path] = $locked;
                 continue;
             }
             if ($value !== null && !is_scalar($value)) {

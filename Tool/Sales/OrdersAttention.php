@@ -54,6 +54,7 @@ class OrdersAttention implements RoleScopedToolInterface
                 'days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 365, 'description' => 'Stuck threshold in days. Default 3.'],
                 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'description' => 'Orders listed per group. Default 10.'],
                 'store_id' => ['type' => 'integer', 'minimum' => 0],
+                'store_ids' => ['type' => 'array', 'maxItems' => 500, 'items' => ['type' => 'integer', 'minimum' => 0], 'description' => 'Only orders of these store views.'],
                 'only' => ['type' => 'string', 'enum' => array_keys(self::BUCKETS), 'description' => 'Return just this group.'],
             ],
             'additionalProperties' => false,
@@ -85,6 +86,9 @@ class OrdersAttention implements RoleScopedToolInterface
             $collection = $this->collectionFactory->create();
             if (isset($arguments['store_id'])) {
                 $collection->addFieldToFilter('main_table.store_id', (int)$arguments['store_id']);
+            }
+            if (isset($arguments['store_ids'])) {
+                $collection->addFieldToFilter('main_table.store_id', ['in' => array_map('intval', $arguments['store_ids']) ?: [-1]]);
             }
             if ($scope->isRestricted()) {
                 $collection->addFieldToFilter('main_table.store_id', ['in' => $scope->storeFilter()]);

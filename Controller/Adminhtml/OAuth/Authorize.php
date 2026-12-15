@@ -13,11 +13,10 @@ use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\Escaper;
-use Magento\Framework\Stdlib\Cookie\CookieMetadataFactory;
-use Magento\Framework\Stdlib\CookieManagerInterface;
 use Scandiweb\Mcp\Model\Acl\AdminScope;
 use Scandiweb\Mcp\Model\OAuth\AuthCodeService;
 use Scandiweb\Mcp\Model\OAuth\PendingAuthorization;
+use Scandiweb\Mcp\Model\OAuth\PendingConsentCookie;
 use Scandiweb\Mcp\Model\OAuth\Urls;
 
 /**
@@ -34,8 +33,7 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
         Context $context,
         private readonly PendingAuthorization $pending,
         private readonly AuthCodeService $authCodes,
-        private readonly CookieManagerInterface $cookieManager,
-        private readonly CookieMetadataFactory $cookieMetadataFactory,
+        private readonly PendingConsentCookie $pendingConsent,
         private readonly AuthSession $authSession,
         private readonly RawFactory $rawFactory,
         private readonly FormKey $formKey,
@@ -48,7 +46,8 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
 
     public function execute(): Raw|Redirect
     {
-        $id = (string)($this->getRequest()->getParam('request') ?: $this->cookieManager->getCookie(PendingAuthorization::COOKIE));
+        $id = (string)($this->getRequest()->getParam('request') ?: $this->pendingConsent->pendingId());
+        $this->pendingConsent->forget();
         $request = $this->pending->load($id);
         if ($request === null) {
             return $this->page('<h1>Nothing to authorize</h1><p>This authorization request has expired or was already used. Start the connection again from your AI client.</p>');
@@ -57,14 +56,10 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
             return $this->page('<h1>Cannot connect</h1><p>' . $this->escaper->escapeHtml(AdminScope::DENIED_MESSAGE) . '</p>');
         }
         if (!$this->getRequest()->isPost()) {
-            return $this->page($this->consentHtml($request));
+            return $this->page($this->consentHtml($request, $id));
         }
 
         $this->pending->delete($id);
-        $this->cookieManager->deleteCookie(
-            PendingAuthorization::COOKIE,
-            $this->cookieMetadataFactory->createCookieMetadata()->setPath('/')
-        );
 
         $params = ['state' => $request['state'] ?: null, 'iss' => $this->urls->getIssuer()];
         if ($this->getRequest()->getPost('decision') === 'approve') {
@@ -83,7 +78,7 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
             ->setUrl($uri . (str_contains($uri, '?') ? '&' : '?') . http_build_query(array_filter($params)));
     }
 
-    private function consentHtml(array $request): string
+    private function consentHtml(array $request, string $id): string
     {
         $user = $this->authSession->getUser();
         $role = $user->getRole() ? (string)$user->getRole()->getRoleName() : '';
@@ -102,7 +97,7 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
             . '</table>'
             . '<p style="color:#666">The assistant can only do what your admin role allows. Every action is logged. You can revoke access at any time.</p>'
             . '<p style="color:#a00">Only continue if you started this connection yourself and recognise <b>' . $e($host) . '</b>.</p>'
-            . '<form method="post" action="?request=' . $e($this->getRequest()->getParam('request') ?: (string)$this->cookieManager->getCookie(PendingAuthorization::COOKIE)) . '">'
+            . '<form method="post" action="?request=' . $e($id) . '">'
             . '<input type="hidden" name="form_key" value="' . $e($this->formKey->getFormKey()) . '">'
             . '<button name="decision" value="approve" type="submit" style="padding:8px 20px;margin-right:8px">Allow</button>'
             . '<button name="decision" value="deny" type="submit" style="padding:8px 20px">Deny</button>'

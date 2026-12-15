@@ -5,6 +5,8 @@ namespace Scandiweb\Mcp\Tool\Inventory;
 
 use Magento\CatalogInventory\Api\StockConfigurationInterface;
 use Magento\Framework\DB\Select;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Store\Model\StoreManagerInterface;
 use Scandiweb\Mcp\Api\OptionalToolInterface;
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\RoleScopedToolInterface;
@@ -28,7 +30,8 @@ class LowStock implements RoleScopedToolInterface, OptionalToolInterface
         private readonly StockConfigurationInterface $stockConfiguration,
         private readonly Clock $clock,
         private readonly AdminScope $adminScope,
-        private readonly ScopeRules $scopeRules
+        private readonly ScopeRules $scopeRules,
+        private readonly StoreManagerInterface $storeManager
     ) {
     }
 
@@ -60,6 +63,7 @@ class LowStock implements RoleScopedToolInterface, OptionalToolInterface
                 'cover_days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 365, 'description' => 'Restock when stock lasts fewer days than this. Default 14.'],
                 'source_code' => ['type' => 'string', 'maxLength' => 255, 'description' => 'Only this source (out of stock and low stock).'],
                 'stock_id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Only this stock (restock candidates).'],
+                'website_id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Only products of this website, the sources it sells from and its orders.'],
                 'managed_only' => ['type' => 'boolean', 'description' => 'Only products whose stock is managed. Default false.'],
                 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Items listed per group. Default 20.'],
                 'only' => ['type' => 'string', 'enum' => array_keys(self::GROUPS), 'description' => 'Return just this group.'],
@@ -100,6 +104,9 @@ class LowStock implements RoleScopedToolInterface, OptionalToolInterface
         $this->limit = $scope->isRestricted()
             ? ['stores' => $scope->storeIds(), 'websites' => $scope->relevantWebsiteIds(), 'sources' => $this->scopeRules->allowedSources($scope, false)]
             : null;
+        if (isset($arguments['website_id'])) {
+            $this->limit = $this->websiteLimit((int)$arguments['website_id'], $this->limit);
+        }
         foreach (array_keys(self::GROUPS) as $group) {
             if (isset($arguments['only']) && $arguments['only'] !== $group) {
                 continue;
@@ -128,6 +135,27 @@ class LowStock implements RoleScopedToolInterface, OptionalToolInterface
 
     /** Role scopes: stores, websites and sources the admin may see; null when unrestricted. */
     private ?array $limit = null;
+
+    /**
+     * Narrows the role limit to one website: its store views' orders, its products and the sources its stock sells from.
+     */
+    private function websiteLimit(int $websiteId, ?array $role): array
+    {
+        if ($role !== null && !in_array($websiteId, array_map('intval', $role['websites']), true)) {
+            throw new LocalizedException(__('Website %1 is outside the ones your admin role may access (role scopes).', $websiteId));
+        }
+        try {
+            $stores = array_values(array_map('intval', $this->storeManager->getWebsite($websiteId)->getStoreIds()));
+        } catch (\Magento\Framework\Exception\NoSuchEntityException|\DomainException) {
+            throw new LocalizedException(__('No website with id %1.', $websiteId));
+        }
+        $sources = array_keys($this->msi->sourcesForWebsite($websiteId));
+        return [
+            'stores' => $role !== null ? array_values(array_intersect($stores, $role['stores'])) : $stores,
+            'websites' => [$websiteId],
+            'sources' => ($role !== null ? array_values(array_intersect($sources, $role['sources'])) : $sources) ?: [''],
+        ];
+    }
 
     private function sourceLevel(string $group, string $since, bool $managedOnly, ?string $sourceCode): Select
     {

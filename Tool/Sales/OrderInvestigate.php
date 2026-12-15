@@ -150,7 +150,7 @@ class OrderInvestigate implements RoleScopedToolInterface
             $history[] = [
                 'created_at' => $entry->getCreatedAt(),
                 'status' => $entry->getStatus(),
-                'comment' => $entry->getComment(),
+                'comment' => $this->pii->comment((string)$entry->getComment()),
                 'customer_notified' => (int)$entry->getIsCustomerNotified() === 1,
                 'visible_on_front' => (bool)$entry->getIsVisibleOnFront(),
             ];

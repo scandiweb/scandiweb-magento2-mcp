@@ -4,41 +4,29 @@ declare(strict_types=1);
 namespace Scandiweb\Mcp\Plugin\Backend;
 
 use Magento\Backend\Model\Url;
-use Magento\Framework\App\RequestInterface;
-use Magento\Framework\Stdlib\Cookie\CookieMetadataFactory;
-use Magento\Framework\Stdlib\CookieManagerInterface;
-use Scandiweb\Mcp\Model\OAuth\PendingAuthorization;
+use Magento\Framework\AuthorizationInterface;
+use Scandiweb\Mcp\Controller\Adminhtml\OAuth\Authorize;
+use Scandiweb\Mcp\Model\OAuth\PendingConsentCookie;
 
 /**
- * With admin secret keys on, Magento sends a freshly logged-in admin to the startup page, dropping the
- * pending consent. The login form posts to the consent URL, so the request id is still in the query here;
- * it is copied to an admin-domain cookie so it also survives the 2FA step.
+ * After the login form (with admin secret keys on) and after 2FA, Magento sends the admin to the startup page,
+ * dropping the consent URL. While a remembered consent is pending, the startup page is that consent screen,
+ * with the request id in the URL. The cookie is cleared when the screen is shown, so this happens once.
  */
 class ResumeConsentAfterLogin
 {
     public function __construct(
-        private readonly RequestInterface $request,
-        private readonly CookieManagerInterface $cookieManager,
-        private readonly CookieMetadataFactory $cookieMetadataFactory,
-        private readonly PendingAuthorization $pending
+        private readonly PendingConsentCookie $pendingConsent,
+        private readonly AuthorizationInterface $authorization
     ) {
     }
 
     public function afterGetStartupPageUrl(Url $subject, string $result): string
     {
-        $fromQuery = (string)$this->request->getParam('request');
-        $id = $fromQuery ?: (string)$this->cookieManager->getCookie(PendingAuthorization::COOKIE);
-        if ($id === '' || $this->pending->load($id) === null) {
+        $id = $this->pendingConsent->pendingId();
+        if ($id === null || !$this->authorization->isAllowed(Authorize::ADMIN_RESOURCE)) {
             return $result;
         }
-        if ($fromQuery !== '') {
-            $this->cookieManager->setPublicCookie(
-                PendingAuthorization::COOKIE,
-                $id,
-                $this->cookieMetadataFactory->createPublicCookieMetadata()
-                    ->setDuration(600)->setPath('/')->setHttpOnly(true)->setSameSite('Lax')
-            );
-        }
-        return 'scandiweb_mcp/oauth/authorize';
+        return 'scandiweb_mcp/oauth/authorize/request/' . $id;
     }
 }
