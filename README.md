@@ -192,3 +192,9 @@ Run manually: `bin/magento scandiweb:mcp:telemetry:send`.
 
 - Unit tests: `MAGENTO_ROOT=/path/to/magento /path/to/magento/vendor/bin/phpunit -c phpunit.xml.dist`.
 - `bin/stdio-bridge.php`: lets a stdio-only MCP host (a Claude Desktop config file) use the HTTP endpoint with a stored token.
+
+## License
+
+[Open Software License 3.0 (OSL-3.0)](https://opensource.org/licenses/OSL-3.0). See [LICENSE.txt](LICENSE.txt).
+
+© 2026 Scandiweb, Inc. https://scandiweb.com

@@ -1,4 +1,10 @@
 <?php
+/**
+ * @category  Scandiweb
+ * @package   Scandiweb_Mcp
+ * @copyright Copyright (c) 2026 Scandiweb, Inc (https://scandiweb.com)
+ * @license   http://opensource.org/licenses/OSL-3.0 The Open Software License 3.0 (OSL-3.0)
+ */
 declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Tool\Content;
@@ -84,7 +90,7 @@ class SnowdogMenuAction extends AbstractActionProposeTool implements Requirement
                 'menu_identifier' => ['type' => 'string', 'maxLength' => 255, 'description' => 'Alternative to menu_id.'],
                 'type' => ['type' => 'string', 'enum' => SnowdogMenu::NODE_TYPES],
                 'title' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255],
-                'content' => ['type' => 'string', 'maxLength' => 2000],
+                'content' => ['type' => 'string', 'maxLength' => 2000, 'description' => 'Category/product id, CMS page/block id or identifier, or the URL.'],
                 'parent_id' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Parent NODE id; 0 = top level.'],
                 'position' => ['type' => 'integer', 'minimum' => 0],
                 'classes' => ['type' => 'string', 'maxLength' => 255],

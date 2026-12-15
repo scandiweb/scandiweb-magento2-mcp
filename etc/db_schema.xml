@@ -1,4 +1,12 @@
 <?xml version="1.0"?>
+<!--
+/**
+ * @category  Scandiweb
+ * @package   Scandiweb_Mcp
+ * @copyright Copyright (c) 2026 Scandiweb, Inc (https://scandiweb.com)
+ * @license   http://opensource.org/licenses/OSL-3.0 The Open Software License 3.0 (OSL-3.0)
+ */
+-->
 <schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
     <table name="scandiweb_mcp_client" resource="default" engine="innodb" comment="MCP OAuth clients (created by admins only)">
         <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true"/>

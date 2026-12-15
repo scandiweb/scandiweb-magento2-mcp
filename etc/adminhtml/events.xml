@@ -1,4 +1,12 @@
 <?xml version="1.0"?>
+<!--
+/**
+ * @category  Scandiweb
+ * @package   Scandiweb_Mcp
+ * @copyright Copyright (c) 2026 Scandiweb, Inc (https://scandiweb.com)
+ * @license   http://opensource.org/licenses/OSL-3.0 The Open Software License 3.0 (OSL-3.0)
+ */
+-->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
     <event name="controller_action_predispatch_scandiweb_mcp_oauth_authorize">
         <observer name="scandiweb_mcp_remember_pending_consent" instance="Scandiweb\Mcp\Observer\RememberPendingConsent"/>

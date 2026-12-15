@@ -1,15 +1,23 @@
 <?php
+/**
+ * @category  Scandiweb
+ * @package   Scandiweb_Mcp
+ * @copyright Copyright (c) 2026 Scandiweb, Inc (https://scandiweb.com)
+ * @license   http://opensource.org/licenses/OSL-3.0 The Open Software License 3.0 (OSL-3.0)
+ */
 declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Tool\Catalog;
 
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\Product;
 use Magento\CatalogInventory\Api\StockRegistryInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Store\Model\StoreManagerInterface;
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\RoleScopedToolInterface;
 use Scandiweb\Mcp\Model\Acl\AdminScope;
+use Scandiweb\Mcp\Model\Catalog\ConfigurableVariants;
 use Scandiweb\Mcp\Model\Tool\PriceContext;
 
 class ProductGet implements RoleScopedToolInterface
@@ -21,7 +29,8 @@ class ProductGet implements RoleScopedToolInterface
         private readonly StockRegistryInterface $stockRegistry,
         private readonly PriceContext $priceContext,
         private readonly StoreManagerInterface $storeManager,
-        private readonly AdminScope $adminScope
+        private readonly AdminScope $adminScope,
+        private readonly ConfigurableVariants $configurable
     ) {
     }
 
@@ -37,7 +46,8 @@ class ProductGet implements RoleScopedToolInterface
 
     public function aiGuidance(): string
     {
-        return 'Full details of one product by SKU: prices, stock, categories, descriptions (as plain text), images and custom attributes. Without store_id the values are the default scope (admin "All Store Views"); with store_id, that store view\'s values. When price scope is website, prices_by_website lists the price each website really uses, in its own currency.';
+        return 'Full details of one product by SKU: prices, stock, categories, descriptions (as plain text), images and custom attributes. Without store_id the values are the default scope (admin "All Store Views"); with store_id, that store view\'s values. When price scope is website, prices_by_website lists the price each website really uses, in its own currency. '
+            . 'Configurable products also get configurable_options (attribute code, label, values) and variants (child id, sku, option values, status, price in the same scope; at most ' . ConfigurableVariants::MAX_VARIANTS . ', variants_truncated says when there are more).';
     }
 
     public function argumentsSchema(): array
@@ -93,6 +103,8 @@ class ProductGet implements RoleScopedToolInterface
             $images[] = ['id' => (int)$entry->getId(), 'file' => $entry->getFile(), 'position' => (int)$entry->getPosition(), 'label' => $entry->getLabel(), 'types' => $entry->getTypes(), 'disabled' => (bool)$entry->isDisabled()];
         }
 
+        $configurable = $product instanceof Product ? $this->configurable->describe($product, (int)($arguments['store_id'] ?? 0)) : null;
+
         return ToolOutcome::ok([
             'id' => (int)$product->getId(),
             'sku' => $product->getSku(),
@@ -113,7 +125,7 @@ class ProductGet implements RoleScopedToolInterface
             'attributes' => $attributes,
             'created_at' => $product->getCreatedAt(),
             'updated_at' => $product->getUpdatedAt(),
-        ]);
+        ] + ($configurable ?? []));
     }
 
     // Without this an AI reads the default-scope price (often 0 or stale) as "the price".

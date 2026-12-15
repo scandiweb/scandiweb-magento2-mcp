@@ -1,4 +1,10 @@
 <?php
+/**
+ * @category  Scandiweb
+ * @package   Scandiweb_Mcp
+ * @copyright Copyright (c) 2026 Scandiweb, Inc (https://scandiweb.com)
+ * @license   http://opensource.org/licenses/OSL-3.0 The Open Software License 3.0 (OSL-3.0)
+ */
 declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Test\Unit\Model\Catalog;
@@ -94,17 +100,57 @@ class ImageFetcherTest extends TestCase
         $f->fetch('https://cdn.example.com/a.svg');
     }
 
-    public function testImageWithValidHeaderButBrokenDataIsRefused(): void
+    private static function image(string $type): string
+    {
+        $im = imagecreatetruecolor(120, 80);
+        for ($i = 0; $i < 120; $i++) {
+            imageline($im, $i, 0, 119 - $i, 79, imagecolorallocate($im, $i * 2, 255 - $i * 2, ($i * 7) % 255));
+        }
+        ob_start();
+        match ($type) {
+            'jpg' => imagejpeg($im, null, 90),
+            'png' => imagepng($im),
+            'gif' => imagegif($im),
+        };
+        return (string)ob_get_clean();
+    }
+
+    /**
+     * @dataProvider types
+     */
+    public function testCompleteImageAcceptedTruncatedAndCorruptRefused(string $type, string $mime): void
     {
         if (!function_exists('imagecreatefromstring')) {
             $this->markTestSkipped('needs the GD extension');
         }
-        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
-        $idat = strpos($png, 'IDAT') + 4;
         $f = $this->fetcher();
-        $f->body = substr($png, 0, $idat) . str_repeat("\xff", 13) . substr($png, $idat + 13);
-        $this->assertNotFalse(getimagesizefromstring($f->body), 'the header alone still looks fine');
-        $this->expectExceptionMessage('damaged');
-        $f->fetch('https://cdn.example.com/a.png');
+        $f->body = self::image($type);
+        $image = $f->fetch('https://cdn.example.com/a.' . $type);
+        $this->assertSame([$mime, 120, 80], [$image['mime'], $image['width'], $image['height']]);
+
+        $n = strlen($f->body);
+        $whole = $f->body;
+        $broken = [
+            'truncated' => substr($whole, 0, (int)($n * 0.6)),
+            'corrupt middle' => substr($whole, 0, (int)($n * 0.5)) . str_repeat("\x00\xFF\x13\x7A", (int)($n * 0.05)) . substr($whole, (int)($n * 0.7)),
+        ];
+        if ($type === 'gif') {
+            unset($broken['corrupt middle']); // GD decodes damaged GIF pixel data without an error; only truncation is caught
+        }
+        foreach ($broken as $case => $bytes) {
+            $f->body = $bytes;
+            $this->assertNotFalse(@getimagesizefromstring($bytes), $case . ': header still looks valid');
+            try {
+                $f->fetch('https://cdn.example.com/a.' . $type);
+                $this->fail($case . ' ' . $type . ' accepted');
+            } catch (LocalizedException $e) {
+                $this->assertStringContainsString('truncated or corrupt', $e->getMessage(), $case);
+            }
+        }
+    }
+
+    public static function types(): array
+    {
+        return ['jpg' => ['jpg', 'image/jpeg'], 'png' => ['png', 'image/png'], 'gif' => ['gif', 'image/gif']];
     }
 }

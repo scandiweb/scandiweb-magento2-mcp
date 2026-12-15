@@ -1,4 +1,10 @@
 <?php
+/**
+ * @category  Scandiweb
+ * @package   Scandiweb_Mcp
+ * @copyright Copyright (c) 2026 Scandiweb, Inc (https://scandiweb.com)
+ * @license   http://opensource.org/licenses/OSL-3.0 The Open Software License 3.0 (OSL-3.0)
+ */
 declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Test\Unit\Model\Change;
@@ -32,12 +38,15 @@ class CategoryBulkChangeTest extends TestCase
 
     /** category id => store id => field => value (store 0 = All Store Views) */
     private array $db = [
-        10 => [0 => ['name' => 'Men', 'meta_title' => 'Men', 'description' => '<p>Men</p>', 'is_active' => 1]],
+        10 => [0 => ['name' => 'Men', 'meta_title' => 'Men', 'description' => '<p>Men</p>', 'is_active' => 1, 'url_key' => 'men']],
         11 => [0 => ['name' => 'Women', 'meta_title' => 'Women', 'description' => self::PB, 'is_active' => 1], 2 => ['meta_title' => 'Women UK']],
         12 => [0 => ['name' => 'Kids', 'meta_title' => null, 'description' => null, 'is_active' => 1]],
     ];
     private FakeRepo $repo;
     private array $scopeCalls = [];
+    private bool $rewriteHistory = true;
+    /** save_rewrites_history of every All Store Views save that changed a url_key */
+    private array $historyFlags = [];
 
     private function categoryTarget(): CategoryTarget
     {
@@ -62,6 +71,9 @@ class CategoryBulkChangeTest extends TestCase
             $store = (int)$c->getData('store_id');
             $this->history[$id] = $c->getData('save_rewrites_history');
             if ($store === 0) {
+                if ($c->hasData('save_rewrites_history')) {
+                    $this->historyFlags[] = [$c->getData('url_key'), $c->getData('save_rewrites_history')];
+                }
                 foreach ($this->db[$id][0] as $field => $_) {
                     $this->db[$id][0][$field] = $c->getData($field);
                 }
@@ -106,7 +118,7 @@ class CategoryBulkChangeTest extends TestCase
             fn($type, $c, $field, $store) => array_key_exists($field, $this->db[$c->getId()][$store] ?? [])
         );
         $config = $this->createMock(\Magento\Framework\App\Config\ScopeConfigInterface::class);
-        $config->method('isSetFlag')->with(CategoryTarget::SAVE_REWRITES_HISTORY)->willReturn(true);
+        $config->method('isSetFlag')->willReturnCallback(fn($path) => $path === 'catalog/seo/save_rewrites_history' && $this->rewriteHistory);
         return new CategoryTarget($factory, $resource, $scope, $overridden, $config);
     }
 
@@ -282,12 +294,15 @@ class CategoryBulkChangeTest extends TestCase
         $this->db[10][3] = ['url_key' => 'men-ie'];
         $target = $this->categoryTarget();
         $warnings = $target->advise('10', null, ['url_key' => 'men'], ['url_key' => 'men-clothing']);
-        $this->assertCount(1, $warnings);
-        $this->assertStringContainsString('roi_view (store_id 3)', $warnings[0]);
-        $this->assertStringNotContainsString('uk_view', $warnings[0]);
-        $this->assertSame([], $target->advise('10', 2, ['url_key' => null], ['url_key' => 'men-uk']), 'not for a store view change');
+        $this->assertCount(2, $warnings);
+        $this->assertStringContainsString('will 301-redirect', $warnings[0]);
+        $this->assertStringContainsString('roi_view (store_id 3)', $warnings[1]);
+        $this->assertStringNotContainsString('uk_view', $warnings[1]);
+        $storeView = $target->advise('10', 2, ['url_key' => null], ['url_key' => 'men-uk']);
+        $this->assertCount(1, $storeView, 'own keys are not listed for a store view change');
+        $this->assertStringContainsString('the All Store Views key becomes "men-uk" in this store view', $storeView[0]);
         $this->assertSame([], $target->advise('10', null, ['meta_title' => 'Men'], ['meta_title' => 'M']), 'not without url_key');
-        $this->assertSame([], $target->advise('11', null, ['url_key' => 'women'], ['url_key' => 'ladies']), 'no store view has its own key');
+        $this->assertCount(1, $target->advise('11', null, ['url_key' => 'women'], ['url_key' => 'ladies']), 'no store view has its own key');
     }
 
     public function testConflictInOneStoreViewRowStopsTheApproval(): void
@@ -329,5 +344,31 @@ class CategoryBulkChangeTest extends TestCase
         $review = $this->service(RoleScope::all())->reviewWarnings($this->repo->get($r['change_id']));
         $this->assertCount(2, $review);
         $this->assertStringStartsWith('Women (category #11) · All Store Views: description: plain text', $review[0]);
+    }
+
+    public function testUrlKeyChangeFollowsRewriteHistoryConfigOnApplyAndRevert(): void
+    {
+        $r = $this->propose([['ref' => '10', 'changes' => ['url_key' => 'mens-clothing']]]);
+        $this->assertStringContainsString('10: URL key "men" becomes "mens-clothing": the old category URL (and its product URLs) will 301-redirect', implode("\n", $r['warnings']));
+        $service = $this->service(RoleScope::all());
+        $service->approve($r['change_id'], 1, 'admin');
+        $service->revert($r['change_id'], 1);
+        $this->assertSame([['mens-clothing', true], ['men', true]], $this->historyFlags);
+        $this->assertSame('men', $this->db[10][0]['url_key']);
+
+        $this->rewriteHistory = false;
+        $this->historyFlags = [];
+        $r = $this->propose([['ref' => '10', 'changes' => ['url_key' => 'mens-clothing', 'meta_title' => 'M']]]);
+        $this->assertStringContainsString('will NOT redirect', implode("\n", $r['warnings']));
+        $this->service(RoleScope::all())->approve($r['change_id'], 1, 'admin');
+        $this->assertSame([['mens-clothing', false]], $this->historyFlags);
+    }
+
+    public function testNoRewriteFlagWithoutUrlKey(): void
+    {
+        $r = $this->propose([['ref' => '10', 'changes' => ['meta_title' => 'Men clothing']]]);
+        $this->assertArrayNotHasKey('warnings', $r);
+        $this->service(RoleScope::all())->approve($r['change_id'], 1, 'admin');
+        $this->assertSame([], $this->historyFlags);
     }
 }

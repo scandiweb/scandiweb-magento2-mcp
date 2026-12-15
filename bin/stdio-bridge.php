@@ -1,5 +1,11 @@
 <?php
 /**
+ * @category  Scandiweb
+ * @package   Scandiweb_Mcp
+ * @copyright Copyright (c) 2026 Scandiweb, Inc (https://scandiweb.com)
+ * @license   http://opensource.org/licenses/OSL-3.0 The Open Software License 3.0 (OSL-3.0)
+ */
+/**
  * Dev bridge: lets a stdio-only MCP host (Claude Desktop config file) talk to the store's HTTP endpoint.
  * Reads one JSON-RPC message per line from stdin, POSTs it with the stored token, prints the reply.
  * On 401 it refreshes once through the OAuth token endpoint and saves the rotated tokens.

@@ -1,4 +1,10 @@
 <?php
+/**
+ * @category  Scandiweb
+ * @package   Scandiweb_Mcp
+ * @copyright Copyright (c) 2026 Scandiweb, Inc (https://scandiweb.com)
+ * @license   http://opensource.org/licenses/OSL-3.0 The Open Software License 3.0 (OSL-3.0)
+ */
 declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Model\Change\Target;
@@ -91,17 +97,37 @@ class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterfa
 
     public function advise(string $ref, ?int $storeId, array $before, array $after): array
     {
-        $warnings = !$storeId && array_key_exists('url_key', $after) ? $this->ownUrlKeyWarnings((int)$ref) : [];
+        $notes = [];
+        if (array_key_exists('url_key', $after)) {
+            $notes[] = $this->redirectNote($storeId, $before['url_key'] ?? null, $after['url_key']);
+            if (!$storeId) {
+                $notes = array_merge($notes, $this->ownUrlKeyWarnings((int)$ref));
+            }
+        }
         if (!array_key_exists('description', $after)) {
-            return $warnings;
+            return $notes;
         }
         $old = $before['description'] ?? null;
         $inherited = $storeId && $old === null;
         if ($inherited) {
             $old = $this->category((int)$ref, 0)->getData('description');
         }
-        return array_merge($warnings, PageBuilderHtml::warnings('description', is_string($old) ? $old : null,
+        return array_merge($notes, PageBuilderHtml::warnings('description', is_string($old) ? $old : null,
             is_string($after['description']) ? $after['description'] : null, (bool)$inherited));
+    }
+
+    private function redirectNote(?int $storeId, ?string $old, ?string $new): string
+    {
+        $name = static fn(?string $key): string => $storeId && (string)$key === '' ? 'the All Store Views key' : '"' . $key . '"';
+        $change = sprintf('URL key %s becomes %s%s', $name($old), $name($new), $storeId ? ' in this store view' : '');
+        return $this->saveRewritesHistory()
+            ? $change . ': the old category URL (and its product URLs) will 301-redirect to the new one (catalog/seo/save_rewrites_history is on). Revert does the same back.'
+            : $change . ': the old category URL will NOT redirect and will return 404 (catalog/seo/save_rewrites_history is off).';
+    }
+
+    private function saveRewritesHistory(): bool
+    {
+        return $this->scopeConfig->isSetFlag(self::SAVE_REWRITES_HISTORY);
     }
 
     /**
@@ -131,7 +157,7 @@ class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterfa
             $category = $this->category((int)$ref, $storeId);
             if ($storeId === 0) {
                 if (array_key_exists('url_key', $values) && $values['url_key'] !== $category->getData('url_key')) {
-                    $category->setData('save_rewrites_history', $this->scopeConfig->isSetFlag(self::SAVE_REWRITES_HISTORY));
+                    $category->setData('save_rewrites_history', $this->saveRewritesHistory());
                 }
                 foreach ($values as $field => $value) {
                     $category->setData($field, is_bool($value) ? (int)$value : $value);
@@ -165,7 +191,7 @@ class CategoryTarget implements ValidatingTargetInterface, AdvisingTargetInterfa
     private function saveStoreUrlKey(int $id, int $storeId, ?string $urlKey): void
     {
         $category = $this->category($id, $storeId);
-        $category->setData('save_rewrites_history', $this->scopeConfig->isSetFlag(self::SAVE_REWRITES_HISTORY));
+        $category->setData('save_rewrites_history', $this->saveRewritesHistory());
         $category->setData('url_key', $urlKey ?? $this->category($id, 0)->getData('url_key'));
         $this->categoryResource->save($category);
         if ($urlKey === null) {

@@ -1,4 +1,10 @@
 <?php
+/**
+ * @category  Scandiweb
+ * @package   Scandiweb_Mcp
+ * @copyright Copyright (c) 2026 Scandiweb, Inc (https://scandiweb.com)
+ * @license   http://opensource.org/licenses/OSL-3.0 The Open Software License 3.0 (OSL-3.0)
+ */
 declare(strict_types=1);
 
 namespace Scandiweb\Mcp\Model\Content;
@@ -88,8 +94,10 @@ class CmsBlockUsage
 
     /**
      * After the block was switched on.
+     *
+     * @return bool whether the whole full page cache was cleaned
      */
-    public function refreshAfterEnable(int $id, string $identifier): void
+    public function refreshAfterEnable(int $id, string $identifier): bool
     {
         $usage = $this->find($id, $identifier);
         $context = $this->cacheContextFactory->create();
@@ -105,6 +113,7 @@ class CmsBlockUsage
         if ($usage['untraced']) {
             $this->cacheTypes->cleanType('full_page');
         }
+        return $usage['untraced'];
     }
 
     public function refreshMenus(int $id, string $identifier): void

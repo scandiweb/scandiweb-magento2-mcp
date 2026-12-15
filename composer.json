@@ -2,7 +2,7 @@
     "name": "scandiweb/module-mcp",
     "description": "Scandiweb AI Connector for Magento: secure MCP server for Magento 2 (Claude, ChatGPT and other MCP clients)",
     "type": "magento2-module",
-    "license": "proprietary",
+    "license": "OSL-3.0",
     "require": {
         "php": ">=8.1",
         "magento/framework": "^103.0.4",
