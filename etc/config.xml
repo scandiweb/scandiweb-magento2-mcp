@@ -11,14 +11,14 @@
     <default>
         <scandiweb_mcp>
             <endpoint>
-                <active>0</active>
-                <write_tools>0</write_tools>
+                <active>1</active>
+                <write_tools>1</write_tools>
             </endpoint>
             <security>
                 <browser_origins/>
                 <access_token_ttl>3600</access_token_ttl>
                 <refresh_token_ttl>2592000</refresh_token_ttl>
-                <cimd_enabled>0</cimd_enabled>
+                <cimd_enabled>1</cimd_enabled>
                 <cimd_hosts>claude.ai
 claude.com
 chatgpt.com</cimd_hosts>
@@ -33,7 +33,7 @@ chatgpt.com</cimd_hosts>
                 <allowed_routes/>
             </api_bridge>
             <telemetry>
-                <enabled>0</enabled>
+                <enabled>1</enabled>
                 <endpoint/>
                 <key backend_model="Magento\Config\Model\Config\Backend\Encrypted"/>
             </telemetry>

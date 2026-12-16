@@ -37,12 +37,13 @@ class Sender
         private readonly ProductMetadataInterface $productMetadata,
         private readonly LoggerInterface $logger,
         private readonly ModuleVersion $moduleVersion,
-        private readonly CompatReport $compat
+        private readonly CompatReport $compat,
+        private readonly Registration $registration
     ) {
     }
 
     /**
-     * @return array{sent: bool, status?: int, error?: string, calls?: int}
+     * @return array{sent: bool, status?: int, error?: string, calls?: int, registered?: bool}
      */
     public function send(): array
     {
@@ -50,12 +51,21 @@ class Sender
             return ['sent' => false, 'error' => 'disabled'];
         }
         $endpoint = $this->config->getTelemetryEndpoint();
+        if (!$this->endpointAllowed($endpoint)) {
+            return ['sent' => false, 'error' => 'collector URL must be https (or http on localhost)'];
+        }
         $key = $this->config->getTelemetryKey();
-        if (!$this->endpointAllowed($endpoint) || $key === '') {
-            return ['sent' => false, 'error' => 'endpoint must be https (or http on localhost) and a key must be set'];
+        $registered = false;
+        if ($this->registration->needed($key, $this->urls->getIssuer())) {
+            $result = $this->registration->register($endpoint, $this->urls->getIssuer());
+            if (!isset($result['key'])) {
+                return ['sent' => false, 'error' => $result['error'] ?? 'registration failed'] + array_intersect_key($result, ['status' => 1]);
+            }
+            $key = $result['key'];
+            $registered = true;
         }
 
-        $payload = $this->buildPayload();
+        $payload = $this->buildPayload($key);
         $body = (string)json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $curl = $this->curlFactory->create();
         $curl->setTimeout(15);
@@ -72,17 +82,17 @@ class Sender
         }
         $status = (int)$curl->getStatus();
         if ($status < 200 || $status >= 300) {
-            return ['sent' => false, 'status' => $status];
+            return ['sent' => false, 'status' => $status, 'registered' => $registered];
         }
         $this->markSent($payload);
         $reply = json_decode((string)$curl->getBody(), true);
         if (is_array($reply['policy'] ?? null) && ReplySignature::verify((string)$curl->getBody(), $key, $curl->getHeaders())) {
             $this->policy->save($reply['policy']);
         }
-        return ['sent' => true, 'status' => $status, 'calls' => array_sum(array_column($payload['calls'], 'count'))];
+        return ['sent' => true, 'status' => $status, 'calls' => array_sum(array_column($payload['calls'], 'count')), 'registered' => $registered];
     }
 
-    private function buildPayload(): array
+    private function buildPayload(string $key): array
     {
         $connection = $this->resource->getConnection();
         $audit = $this->resource->getTableName('scandiweb_mcp_audit');
@@ -112,7 +122,7 @@ class Sender
             'schema' => 1,
             'store' => [
                 // Hash, not the URL: the collector learns which store it is only through the key it issued.
-                'id' => substr(hash('sha256', $baseUrl . '|' . $this->config->getTelemetryKey()), 0, 32),
+                'id' => substr(hash('sha256', $baseUrl . '|' . $key), 0, 32),
                 'module_version' => $this->moduleVersion->installed(),
                 'magento' => $this->productMetadata->getEdition() . ' ' . $this->productMetadata->getVersion(),
                 // Tool names and fixed reasons only; lets scandiweb see which stores run untested versions or lack features.
