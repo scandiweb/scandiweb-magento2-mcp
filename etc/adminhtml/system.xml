@@ -41,19 +41,19 @@
                 <label>Approving AI changes</label>
                 <field id="chat_enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">
                     <label>Allow approving in chat</label>
-                    <comment>Off: every AI-proposed change must be approved in Magento admin (System → Other Settings → AI proposed changes). On: an admin whose role has "Approve own AI-proposed changes in chat" can confirm in the AI client; the client asks the person before running it.</comment>
+                    <comment>Yes by default. An admin whose role has "Approve own AI-proposed changes in chat" can confirm their own proposal in the AI client, which asks the person before running it. No: every change is approved in Scandiweb → Scandiweb AI Connector for Magento → Connect AI → AI proposed changes.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
-                <field id="extra_product_attributes" translate="label comment" type="textarea" sortOrder="20" showInDefault="1">
+                <field id="extra_product_attributes" translate="label comment" type="textarea" sortOrder="20" showInDefault="0">
                     <label>Additional product attributes the AI may propose changes to</label>
                     <comment>Attribute codes, one per line (e.g. your ERP price field). Only text, text area, price, weight, yes/no, dropdown and date attributes are accepted; system, design, layout, URL and media attributes are always refused. Changes still need approval.</comment>
                 </field>
-                <field id="image_hosts" translate="label comment" type="textarea" sortOrder="30" showInDefault="1">
+                <field id="image_hosts" translate="label comment" type="textarea" sortOrder="30" showInDefault="0">
                     <label>Hosts the AI may add product images from</label>
                     <comment>One host per line (subdomains included), e.g. your DAM or CDN. Empty = adding product images from a URL is off. Only https, no redirects, public IP addresses only, JPG/PNG/GIF up to 10 MB. Each image still needs approval.</comment>
                 </field>
             </group>
-            <group id="api_bridge" translate="label" sortOrder="17" showInDefault="1">
+            <group id="api_bridge" translate="label" sortOrder="17" showInDefault="0">
                 <label>REST bridge (any Magento API route)</label>
                 <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">
                     <label>Enabled</label>
@@ -72,11 +72,11 @@
                     <comment>Every 15 minutes sends counts of tool calls (tool, status, duration), error types, "not supported yet" requests and module/Magento versions. Never tool arguments, results or customer data. The signed reply may carry a policy from scandiweb: switch the connector off or read-only, switch off single tools known to fail on some Magento versions, and announce updates. A policy can only switch things off or show a notice, never switch anything on.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
-                <field id="endpoint" translate="label" type="text" sortOrder="20" showInDefault="1">
+                <field id="endpoint" translate="label" type="text" sortOrder="20" showInDefault="0">
                     <label>Collector URL</label>
                     <comment>https only (http allowed for localhost in development).</comment>
                 </field>
-                <field id="key" translate="label comment" type="obscure" sortOrder="30" showInDefault="1">
+                <field id="key" translate="label comment" type="obscure" sortOrder="30" showInDefault="0">
                     <label>Store key (shared secret)</label>
                     <comment>Leave empty: the store registers itself on its first report and keeps the key it made. Fill in only a key scandiweb gave you.</comment>
                     <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
@@ -87,7 +87,7 @@
                     <frontend_model>Scandiweb\Mcp\Block\Adminhtml\System\Config\TelemetrySendButton</frontend_model>
                 </field>
             </group>
-            <group id="security" translate="label" sortOrder="20" showInDefault="1">
+            <group id="security" translate="label" sortOrder="20" showInDefault="0">
                 <label>Security</label>
                 <field id="browser_origins" translate="label comment" type="textarea" sortOrder="10" showInDefault="1">
                     <label>Web pages that may call the connector</label>
@@ -116,7 +116,7 @@
                     <validate>validate-digits validate-greater-than-zero</validate>
                 </field>
             </group>
-            <group id="throttle" translate="label" sortOrder="30" showInDefault="1">
+            <group id="throttle" translate="label" sortOrder="30" showInDefault="0">
                 <label>Call throttle</label>
                 <field id="active" translate="label" type="select" sortOrder="10" showInDefault="1">
                     <label>Throttle tool calls</label>
@@ -127,7 +127,7 @@
                     <validate>validate-digits validate-greater-than-zero</validate>
                 </field>
             </group>
-            <group id="audit" translate="label" sortOrder="40" showInDefault="1">
+            <group id="audit" translate="label" sortOrder="40" showInDefault="0">
                 <label>Audit log</label>
                 <field id="enabled" translate="label" type="select" sortOrder="10" showInDefault="1">
                     <label>Enabled</label>

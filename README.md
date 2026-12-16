@@ -46,7 +46,7 @@ bin/magento setup:di:compile                    # production mode
 bin/magento cache:flush
 ```
 
-After install the connector is **on**, proposals are **on** (every change waits for approval in the admin), sign-in with a metadata URL (CIMD) is **on** for Claude and ChatGPT, usage reporting is **on**, and the rate limit is **on**. Approving in chat and the REST bridge are **off**. Nobody connects without an admin login, the *Use the AI connector* role permission and clicking **Allow**.
+After install everything is **on**: the connector, proposals (every change waits for approval), approving your own proposals in chat (the AI client asks you first), the REST bridge for every route the admin role may use (writes are proposals too), sign-in with a metadata URL and self-registration for Claude, ChatGPT and Copilot, usage reporting, the rate limit and the audit log. The configuration page shows only the switches a store owner decides on; the rest are under *Advanced settings* below. Nobody connects without an admin login, the *Use the AI connector* role permission and clicking **Allow**.
 
 ### From the private GitHub repository
 
@@ -158,7 +158,7 @@ Tool annotations (`readOnlyHint`, `destructiveHint`) are set. MCP clients use th
   - extra product attributes listed in *Additional product attributes*. Allowed types: text, textarea, price, weight, yes/no, dropdown, date. System, design, URL, media and tax attributes are always refused;
   - CMS pages and blocks;
   - configuration settings: simple fields only, no secrets, never the sections `scandiweb_mcp`, `admin`, `web`, `dev`, `system`, `oauth`, `webapi`, `twofactorauth`, `crontab`.
-- **REST bridge** (*REST bridge* group, off by default):
+- **REST bridge** (on by default for every route, `* *`; change it under *Advanced settings*):
   - Any REST route of any installed module, if the store allows it in *Allowed routes* (e.g. `GET *`, `POST /V1/salesRules`).
   - It runs as the approving admin, with the route's own ACL.
   - Writes are proposals with **no automatic undo**: reverse them with another call.
@@ -176,6 +176,27 @@ Tool annotations (`readOnlyHint`, `destructiveHint`) are set. MCP clients use th
 It never sends tool arguments, results or customer data. Requests are HMAC-signed with the store key. The reply may carry a **signed policy** from scandiweb (`disabled` → the endpoint returns 503, `read_only` → no proposals or approvals). An unsigned or wrongly signed policy is ignored.
 
 Run manually: `bin/magento scandiweb:mcp:telemetry:send`.
+
+## Advanced settings
+
+*Stores → Configuration → Scandiweb → Scandiweb AI Connector for Magento* shows only: Accept AI connections, Let the AI propose store changes, Allow approving in chat, Usage reporting and *Send report now*. Everything else keeps its default and is changed from the command line (`bin/magento config:set <path> <value>`, then `bin/magento cache:clean config`):
+
+| Path (`scandiweb_mcp/…`) | Default | What it does |
+|---|---|---|
+| `api_bridge/enabled` | `1` | REST bridge on/off |
+| `api_bridge/allowed_routes` | `* *` | One rule per line: method (or `*`) and URL pattern, e.g. `GET *`, `POST /V1/salesRules` |
+| `approval/extra_product_attributes` | empty | Extra product attribute codes the AI may propose, one per line |
+| `approval/image_hosts` | empty | Hosts the AI may add product images from |
+| `security/browser_origins` | empty | Web pages allowed to call the connector from a browser |
+| `security/cimd_enabled` | `1` | Sign-in with a metadata URL (Claude, ChatGPT) |
+| `security/cimd_hosts` | `claude.ai`, `claude.com`, `chatgpt.com` | Hosts allowed for metadata-URL sign-in |
+| `security/dcr_enabled` | `1` | Self-registration (Microsoft Copilot) |
+| `security/access_token_ttl` | `3600` | Access token lifetime, seconds |
+| `security/refresh_token_ttl` | `2592000` | Refresh token lifetime, seconds (30 days) |
+| `throttle/active`, `throttle/calls_per_minute` | `1`, `60` | Tool calls per connection per minute |
+| `audit/enabled`, `audit/keep_days` | `1`, `90` | Audit log and how long it is kept |
+| `telemetry/endpoint` | empty | Collector URL for usage reporting |
+| `telemetry/key` | empty | Store key; a store without one registers itself. Set by hand with `bin/magento config:set scandiweb_mcp/telemetry/key <key>` (stored encrypted) |
 
 ## Audit and data
 

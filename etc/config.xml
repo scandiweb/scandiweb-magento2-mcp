@@ -25,13 +25,14 @@ claude.com
 chatgpt.com</cimd_hosts>
             </security>
             <approval>
-                <chat_enabled>0</chat_enabled>
+                <chat_enabled>1</chat_enabled>
                 <extra_product_attributes/>
                 <image_hosts/>
             </approval>
             <api_bridge>
-                <enabled>0</enabled>
-                <allowed_routes/>
+                <enabled>1</enabled>
+                <!-- Every route the admin role may use; writes are only proposals that wait for approval. Blocked routes stay blocked (Model/Api/RoutePolicy). -->
+                <allowed_routes>* *</allowed_routes>
             </api_bridge>
             <telemetry>
                 <enabled>1</enabled>
