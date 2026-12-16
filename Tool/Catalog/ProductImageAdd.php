@@ -46,8 +46,8 @@ class ProductImageAdd extends AbstractActionProposeTool implements RoleScopedToo
 
     public function aiGuidance(): string
     {
-        return 'Proposes adding an image to a product gallery from an https URL on a host the store allows (Stores > Configuration > '
-            . 'Scandiweb AI Connector for Magento > image hosts). JPG, PNG or GIF up to 10 MB; private and internal addresses are refused. Optional label, position, '
+        return 'Proposes adding an image to a product gallery from an https URL on a host the store allows (an admin sets the hosts on '
+            . 'Scandiweb > Scandiweb AI Connector for Magento > Connect AI). JPG, PNG or GIF up to 10 MB; private and internal addresses are refused. Optional label, position, '
             . 'hidden, and roles (base, small, thumbnail, swatch). Nothing is downloaded into the store until a human approves. '
             . 'Revert removes it and gives the roles back.';
     }
