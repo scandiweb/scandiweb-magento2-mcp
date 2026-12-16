@@ -8,60 +8,107 @@
 /** @var \Scandiweb\Mcp\Block\Adminhtml\Connect $block */
 /** @var \Magento\Framework\Escaper $escaper */
 $url = $block->mcpUrl();
-$problems = array_filter($block->checks(), static fn($c) => !$c['ok']);
+$checks = $block->checks();
+$e = static fn($v) => $escaper->escapeHtml((string)$v);
 $copy = static function (string $text, string $class = '') use ($escaper): string {
     return '<div class="smcp-copy ' . $class . '"><code>' . $escaper->escapeHtml($text) . '</code>'
         . '<button type="button" class="action-primary" data-copy="' . $escaper->escapeHtmlAttr($text) . '">'
         . $escaper->escapeHtml(__('Copy')) . '</button></div>';
 };
-$link = static fn(string $route, string $label) => '<a href="' . $escaper->escapeUrl($block->getUrl($route)) . '">' . $escaper->escapeHtml($label) . '</a>';
+$apps = [
+    'claude' => ['Claude', '#d97757', [
+        __('Customize → Connectors → Add custom connector.'),
+        __('Paste the MCP address.'),
+        $block->cimd() ? __('Leave the sign-in settings empty.') : __('Advanced settings → OAuth Client ID: claude'),
+        __('Connect, log in to this admin, click Allow.'),
+    ], __('On Team and Enterprise plans only an Owner can add a connector.')],
+    'chatgpt' => ['ChatGPT', '#10a37f', [
+        __('On the web: Settings → Apps → Developer mode.'),
+        __('Add new app, paste the MCP address.'),
+        __('Authentication: OAuth.'),
+        __('Log in to this admin, click Allow.'),
+    ], ''],
+    'copilot' => ['Microsoft Copilot', '#2b7cd3', [
+        __('Copilot Studio → your agent → Tools → Add a tool.'),
+        __('Model Context Protocol, paste the MCP address.'),
+        $block->dcr() ? __('OAuth 2.0 → Dynamic discovery.') : __('OAuth 2.0 → Manual, with a client that has a secret.'),
+        __('Connect, log in to this admin, click Allow.'),
+    ], ''],
+];
 ?>
 <style>
-    .smcp-connect { max-width: 900px; }
-    .smcp-copy { display: flex; gap: 1rem; align-items: center; margin: .8rem 0 2rem; }
-    .smcp-copy code { flex: 1; padding: 1rem 1.2rem; background: #f4f4f4; border: 1px solid #ccc; word-break: break-all; font-size: 1.5rem; }
-    .smcp-copy.small code { font-size: 1.2rem; }
-    .smcp-problem { padding: 1rem 1.4rem; background: #fffbbb; border: 1px solid #e3d24b; margin-bottom: 1.6rem; }
-    .smcp-apps { width: 100%; border-collapse: collapse; margin-bottom: 2rem; }
-    .smcp-apps td { padding: .8rem 1rem; border-top: 1px solid #e3e3e3; vertical-align: top; }
-    .smcp-apps td:first-child { width: 150px; font-weight: 600; }
-    .smcp-links { color: #666; }
+    .smcp { max-width: 1100px; }
+    .smcp-status { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0 0 2.4rem; }
+    .smcp-pill { display: inline-flex; align-items: center; gap: .5rem; padding: .5rem 1.1rem; border-radius: 2rem; font-size: 1.25rem; background: #eaf4e6; color: #185b00; }
+    .smcp-pill.bad { background: #fdecea; color: #a02b2b; }
+    .smcp-pill:before { content: '✔'; font-weight: 700; }
+    .smcp-pill.bad:before { content: '!'; }
+    .smcp-pill form { display: inline; margin-left: .4rem; }
+    .smcp-step { display: flex; align-items: center; gap: 1rem; margin: 2.6rem 0 1.2rem; font-size: 1.9rem; font-weight: 600; }
+    .smcp-step b { display: inline-flex; width: 3rem; height: 3rem; align-items: center; justify-content: center; border-radius: 50%; background: #eb5202; color: #fff; font-size: 1.5rem; }
+    .smcp-copy { display: flex; gap: 1rem; align-items: stretch; }
+    .smcp-copy code { flex: 1; padding: 1.1rem 1.4rem; background: #f8f8f8; border: 1px solid #d6d6d6; border-radius: 4px; word-break: break-all; font-size: 1.6rem; }
+    .smcp-copy.small { margin-top: .8rem; }
+    .smcp-copy.small code { font-size: 1.15rem; padding: .8rem 1rem; }
+    .smcp-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.6rem; }
+    .smcp-card { background: #fff; border: 1px solid #e3e3e3; border-top: 4px solid var(--c); border-radius: 6px; padding: 1.6rem 1.8rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+    .smcp-card h3 { margin: 0 0 1rem; font-size: 1.7rem; color: var(--c); }
+    .smcp-card ol { margin: 0; padding-left: 1.8rem; }
+    .smcp-card li { margin-bottom: .6rem; line-height: 1.4; }
+    .smcp-card small { display: block; margin-top: 1rem; color: #777; }
+    .smcp-wide { grid-column: 1 / -1; }
+    .smcp-note { margin: 1.6rem 0 0; color: #555; }
+    .smcp-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.2rem; }
+    .smcp-links a { display: block; padding: 1.2rem 1.4rem; border: 1px solid #e3e3e3; border-radius: 6px; background: #fafafa; color: #303030; text-decoration: none; }
+    .smcp-links a:hover { border-color: #eb5202; background: #fff; }
+    .smcp-links a span { display: block; font-size: 1.2rem; color: #777; margin-top: .3rem; }
 </style>
-<div class="smcp-connect">
-    <?php foreach ($problems as $check): ?>
-        <div class="smcp-problem"><?= $escaper->escapeHtml($check['text']) ?>
-            <?php if (($check['fix'] ?? '') === 'enable' && $block->can('Scandiweb_Mcp::connector_settings')): ?>
-                <form method="post" action="<?= $escaper->escapeUrl($block->postUrl()) ?>" style="display:inline">
-                    <?= $block->getBlockHtml('formkey') ?><input type="hidden" name="do" value="enable">
-                    <button type="submit" class="action-primary"><?= $escaper->escapeHtml(__('Switch on')) ?></button>
-                </form>
-            <?php endif ?>
-        </div>
-    <?php endforeach ?>
+<div class="smcp">
+    <div class="smcp-status">
+        <?php foreach ($checks as $check): ?>
+            <span class="smcp-pill <?= $check['ok'] ? '' : 'bad' ?>"><?= $e($check['text']) ?>
+                <?php if (($check['fix'] ?? '') === 'enable' && $block->can('Scandiweb_Mcp::connector_settings')): ?>
+                    <form method="post" action="<?= $escaper->escapeUrl($block->postUrl()) ?>">
+                        <?= $block->getBlockHtml('formkey') ?><input type="hidden" name="do" value="enable">
+                        <button type="submit" class="action-primary"><?= $e(__('Switch on')) ?></button>
+                    </form>
+                <?php endif ?>
+            </span>
+        <?php endforeach ?>
+    </div>
 
-    <h2><?= $escaper->escapeHtml(__('Your MCP address')) ?></h2>
+    <div class="smcp-step"><b>1</b><?= $e(__('Copy your MCP address')) ?></div>
     <?= /* @noEscape */ $copy($url) ?>
 
-    <h2><?= $escaper->escapeHtml(__('Paste it into your AI app')) ?></h2>
-    <table class="smcp-apps">
-        <tr><td>Claude</td><td><?= $escaper->escapeHtml(__('Customize → Connectors → Add custom connector → paste → Connect.')) ?>
-            <?php if (!$block->cimd()): ?><br><small><?= $escaper->escapeHtml(__('Advanced settings → OAuth Client ID:')) ?> <code>claude</code></small><?php endif ?></td></tr>
-        <tr><td>ChatGPT</td><td><?= $escaper->escapeHtml(__('On the web: Settings → Apps → Developer mode → Add new app → paste.')) ?></td></tr>
-        <tr><td>Microsoft Copilot</td><td><?= $escaper->escapeHtml(__('Copilot Studio → your agent → Tools → Add a tool → Model Context Protocol → paste, OAuth 2.0 → Dynamic discovery.')) ?></td></tr>
-        <tr><td>Claude Code</td><td><?= $escaper->escapeHtml(__('Run this in a terminal, then /mcp → Authenticate:')) ?>
-            <?= /* @noEscape */ $copy($block->claudeCodeCommand(), 'small') ?></td></tr>
-    </table>
-    <p><?= $escaper->escapeHtml(__('The app then opens this admin: log in and click Allow. The AI works as you, can only do what your role allows, and every change it proposes waits for your approval.')) ?></p>
+    <div class="smcp-step"><b>2</b><?= $e(__('Add it to your AI app')) ?></div>
+    <div class="smcp-cards">
+        <?php foreach ($apps as [$name, $color, $steps, $hint]): ?>
+            <div class="smcp-card" style="--c: <?= $escaper->escapeHtmlAttr($color) ?>">
+                <h3><?= $e($name) ?></h3>
+                <ol><?php foreach ($steps as $s): ?><li><?= $e($s) ?></li><?php endforeach ?></ol>
+                <?php if ($hint !== ''): ?><small><?= $e($hint) ?></small><?php endif ?>
+            </div>
+        <?php endforeach ?>
+        <div class="smcp-card smcp-wide" style="--c: #4b4b4b">
+            <h3>Claude Code</h3>
+            <ol>
+                <li><?= $e(__('Run in a terminal:')) ?><?= /* @noEscape */ $copy($block->claudeCodeCommand(), 'small') ?></li>
+                <li><?= $e(__('Start claude, type /mcp, choose this store → Authenticate, log in and click Allow.')) ?></li>
+            </ol>
+        </div>
+    </div>
+    <p class="smcp-note"><?= $e(__('The AI works as you and can only do what your admin role allows. Every change it proposes waits for your approval. Try: "Give me today\'s store summary".')) ?></p>
 
-    <p class="smcp-links">
-        <?= /* @noEscape */ $link('scandiweb_mcp/change/index', (string)__('AI proposed changes')) ?> ·
-        <?= /* @noEscape */ $link('scandiweb_mcp/client/index', (string)__('Connections and clients')) ?> ·
-        <?= /* @noEscape */ $link('scandiweb_mcp/capability/index', (string)__('Requests not supported yet')) ?> ·
-        <?= /* @noEscape */ $link('adminhtml/system_config/edit/section/scandiweb_mcp', (string)__('Configuration')) ?>
-    </p>
+    <div class="smcp-step"><b>3</b><?= $e(__('Approve and manage')) ?></div>
+    <div class="smcp-links">
+        <a href="<?= $escaper->escapeUrl($block->getUrl('scandiweb_mcp/change/index')) ?>"><?= $e(__('AI proposed changes')) ?><span><?= $e(__('Approve, reject or revert')) ?></span></a>
+        <a href="<?= $escaper->escapeUrl($block->getUrl('scandiweb_mcp/client/index')) ?>"><?= $e(__('Connections and clients')) ?><span><?= $e(__('Who is connected; disconnect')) ?></span></a>
+        <a href="<?= $escaper->escapeUrl($block->getUrl('scandiweb_mcp/capability/index')) ?>"><?= $e(__('Requests not supported yet')) ?><span><?= $e(__('What users asked the AI for')) ?></span></a>
+        <a href="<?= $escaper->escapeUrl($block->getUrl('adminhtml/system_config/edit/section/scandiweb_mcp')) ?>"><?= $e(__('Configuration')) ?><span><?= $e(__('Switches, security, reporting')) ?></span></a>
+    </div>
 </div>
 <script>
-    document.querySelectorAll('.smcp-connect [data-copy]').forEach(function (b) {
+    document.querySelectorAll('.smcp [data-copy]').forEach(function (b) {
         b.addEventListener('click', function () {
             navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () {
                 var t = b.textContent; b.textContent = '✔'; setTimeout(function () { b.textContent = t; }, 1500);
