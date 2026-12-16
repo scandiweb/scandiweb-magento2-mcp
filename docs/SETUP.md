@@ -23,7 +23,7 @@ When it is installed, the connector is **on**. The AI can propose changes, but *
 
 ## 2. Check the settings (optional)
 
-Everything needed is on after install. In **Stores → Configuration → Services → Scandiweb AI Connector for Magento** you can change it:
+Everything needed is on after install. In **Stores → Configuration → Scandiweb → Scandiweb AI Connector for Magento** you can change it:
 
 - **Connector endpoint → Accept AI connections**: Yes by default. No switches the connector off.
 - **Let the AI propose store changes**: Yes by default. Every change waits for a person to approve it in the admin. No gives read-only access.

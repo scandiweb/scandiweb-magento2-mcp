@@ -17,8 +17,5 @@
         <add id="Scandiweb_Mcp::connect_menu" title="Connect AI" translate="title" module="Scandiweb_Mcp"
              sortOrder="10" parent="Scandiweb_Mcp::top" action="scandiweb_mcp/connect/index"
              resource="Scandiweb_Mcp::use"/>
-        <add id="Scandiweb_Mcp::settings_menu" title="Configuration" translate="title" module="Scandiweb_Mcp"
-             sortOrder="20" parent="Scandiweb_Mcp::top" action="adminhtml/system_config/edit/section/scandiweb_mcp"
-             resource="Scandiweb_Mcp::connector_settings"/>
     </menu>
 </config>

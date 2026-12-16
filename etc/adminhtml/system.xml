@@ -9,9 +9,13 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
     <system>
+        <!-- Shared with scandiweb/module-core and other scandiweb modules; declared here too so it exists without them. -->
+        <tab id="scandiweb" translate="label" sortOrder="500" class="scandiweb">
+            <label>Scandiweb</label>
+        </tab>
         <section id="scandiweb_mcp" translate="label" sortOrder="900" showInDefault="1">
             <label>Scandiweb AI Connector for Magento</label>
-            <tab>service</tab>
+            <tab>scandiweb</tab>
             <resource>Scandiweb_Mcp::connector_settings</resource>
             <group id="compatibility" translate="label" sortOrder="5" showInDefault="1">
                 <label>Version and compatibility</label>

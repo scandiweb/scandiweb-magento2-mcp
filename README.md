@@ -80,7 +80,7 @@ Claude connects from Anthropic's cloud, so the store needs a public HTTPS addres
 
 ## Set up
 
-1. **Stores → Configuration → Services → Scandiweb AI Connector for Magento → Connector endpoint → Accept AI connections = Yes.**
+1. **Stores → Configuration → Scandiweb → Scandiweb AI Connector for Magento → Connector endpoint → Accept AI connections = Yes.**
 2. **Admin roles** (System → User Roles → Role Resources → *Scandiweb AI Connector for Magento*):
 
    | Resource | Allows |
