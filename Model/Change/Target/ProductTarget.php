@@ -13,6 +13,7 @@ use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product\Action as ProductAction;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\ResourceModel\Product as ProductResource;
+use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory as AttributeCollectionFactory;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
@@ -61,7 +62,8 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly CatalogScope $scope,
         private readonly ProductPageCache $pageCache,
-        private readonly ProductIndex $productIndex
+        private readonly ProductIndex $productIndex,
+        private readonly AttributeCollectionFactory $attributeCollectionFactory
     ) {
     }
 
@@ -78,7 +80,14 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
     /**
      * Built-in fields plus the store-configured extra attributes that pass ProductAttributeRules.
      */
-    public function getFields(): array
+    /** @var array<string, string>|null */
+    private ?array $storeAttributes = null;
+
+    /**
+     * What the tool schema lists: built-in fields and the configured extras. getFields() also accepts the store's own
+     * attributes (when allowed), which would make the schema hundreds of properties long.
+     */
+    public function schemaFields(): array
     {
         $fields = self::FIELDS;
         foreach ($this->config->getExtraProductAttributes() as $code) {
@@ -90,8 +99,49 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         return $fields;
     }
 
+    /** Why a field cannot be proposed, for the "skipped" list. */
+    public function whyNot(string $code): string
+    {
+        $rule = $this->attributeRules->resolve($code);
+        if (is_string($rule)) {
+            return $rule;
+        }
+        return $this->config->isAllProductAttributesAllowed() ? 'not changeable here' : 'not in the store\'s list of attributes the AI may change';
+    }
+
+    public function getFields(): array
+    {
+        $fields = self::FIELDS;
+        if ($this->config->isAllProductAttributesAllowed()) {
+            $fields += $this->storeAttributes ??= $this->storeAttributes();
+        }
+        foreach ($this->config->getExtraProductAttributes() as $code) {
+            $rule = $this->attributeRules->resolve($code);
+            if (is_array($rule) && !isset($fields[$code]) && $code !== 'status') {
+                $fields[$code] = $rule['kind'];
+            }
+        }
+        return $fields;
+    }
+
     /** catalog_product_update names => Magento\Catalog\Model\Product\Visibility ids */
     public const VISIBILITY = ['not_visible' => 1, 'catalog' => 2, 'search' => 3, 'catalog_search' => 4];
+
+    /** @return array<string, string> code => kind of the user-defined attributes ProductAttributeRules accepts */
+    private function storeAttributes(): array
+    {
+        $collection = $this->attributeCollectionFactory->create();
+        $collection->addFieldToFilter('is_user_defined', 1)->addFieldToFilter('backend_type', ['neq' => 'static']);
+        $fields = [];
+        foreach ($collection as $attribute) {
+            $code = (string)$attribute->getAttributeCode();
+            $rule = $this->attributeRules->resolve($code);
+            if (is_array($rule) && $code !== 'status') {
+                $fields[$code] = $rule['kind'];
+            }
+        }
+        return $fields;
+    }
 
     public function validateValue(string $field, mixed $value): mixed
     {

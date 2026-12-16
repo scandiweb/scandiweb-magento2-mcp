@@ -48,6 +48,11 @@
                     <label>Additional product attributes the AI may propose changes to</label>
                     <comment>Attribute codes, one per line (e.g. your ERP price field). Only text, text area, price, weight, yes/no, dropdown and date attributes are accepted; system, design, layout, URL and media attributes are always refused. Changes still need approval.</comment>
                 </field>
+                <field id="all_product_attributes" translate="label comment" type="select" sortOrder="25" showInDefault="0">
+                    <label>The AI may propose changes to the store's own product attributes</label>
+                    <comment>Yes: every attribute created for this store (text, text area, price, weight, yes/no, dropdown, date). No: only the built-in fields and the list above.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
                 <field id="image_hosts" translate="label comment" type="textarea" sortOrder="30" showInDefault="0">
                     <label>Hosts the AI may add product images from</label>
                     <comment>One host per line (subdomains included), e.g. your DAM or CDN. Empty = adding product images from a URL is off. Only https, no redirects, public IP addresses only, JPG/PNG/GIF up to 10 MB. Each image still needs approval.</comment>

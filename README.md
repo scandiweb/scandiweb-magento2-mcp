@@ -9,7 +9,7 @@ The AI works **as the admin who connected**, with that admin's role.
 - **Changes** are only proposed. A person approves them in Magento admin or in the chat, and then they are applied.
 - **Every call is logged.**
 
-- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.0.0
+- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.3.0
 - Requirements:
   - Magento Open Source / Adobe Commerce 2.4.x. Tested on 2.4.7-p10 (B2B, PHP 8.2) and 2.4.9 (PHP 8.5).
   - PHP 8.1+.
@@ -185,8 +185,9 @@ Run manually: `bin/magento scandiweb:mcp:telemetry:send`.
 |---|---|---|
 | `api_bridge/enabled` | `1` | REST bridge on/off |
 | `api_bridge/allowed_routes` | `* *` | One rule per line: method (or `*`) and URL pattern, e.g. `GET *`, `POST /V1/salesRules` |
-| `approval/extra_product_attributes` | empty | Extra product attribute codes the AI may propose, one per line |
-| `approval/image_hosts` | empty | Hosts the AI may add product images from |
+| `approval/all_product_attributes` | `1` | The AI may propose the store's own product attributes (text, text area, price, weight, yes/no, dropdown, date) |
+| `approval/extra_product_attributes` | empty | Further attribute codes (when the line above is off, or for non-store attributes), one per line |
+| `approval/image_hosts` | empty | Hosts the AI may add product and category images from; also set on the Connect AI page |
 | `security/browser_origins` | empty | Web pages allowed to call the connector from a browser |
 | `security/cimd_enabled` | `1` | Sign-in with a metadata URL (Claude, ChatGPT) |
 | `security/cimd_hosts` | `claude.ai`, `claude.com`, `chatgpt.com` | Hosts allowed for metadata-URL sign-in |
@@ -207,7 +208,7 @@ Run manually: `bin/magento scandiweb:mcp:telemetry:send`.
 
 ## Security notes
 
-- Defaults: module off, writes off, chat approval off, REST bridge off, CIMD off, telemetry off.
+- Defaults: connector on, proposals on, chat approval on, REST bridge on (every route the admin's role allows, writes as proposals), CIMD and self-registration on, usage reporting on. Each can be switched off (see *Advanced settings*).
 - MCP tokens are rejected by Magento's REST, GraphQL and SOAP APIs; they work only on `/rest/V1/mcp`.
 - A foreign browser `Origin` is rejected (403). Origins listed in *Web pages that may call the connector* get CORS headers for exactly that origin (preflight answered, never `*`, no credentials). Tokens in the URL are ignored.
 - The consent screen needs an admin login. Its approve POST is protected by the admin form key.

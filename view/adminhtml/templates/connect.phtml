@@ -85,6 +85,12 @@ $apps = [
                         <?= $block->getBlockHtml('formkey') ?><input type="hidden" name="do" value="<?= $escaper->escapeHtmlAttr($check['fix']) ?>">
                         <button type="submit" class="action-primary"><?= $e($check['fix'] === 'bridge' ? __('Switch on REST bridge') : __('Switch on')) ?></button>
                     </form>
+                <?php elseif (($check['fix'] ?? '') === 'images' && $block->can('Scandiweb_Mcp::connector_settings')): ?>
+                    <form method="post" action="<?= $escaper->escapeUrl($block->postUrl()) ?>">
+                        <?= $block->getBlockHtml('formkey') ?><input type="hidden" name="do" value="images">
+                        <input type="text" name="hosts" class="admin__control-text" placeholder="cdn.example.com, images.example.com" required>
+                        <button type="submit" class="action-primary"><?= $e(__('Allow these hosts')) ?></button>
+                    </form>
                 <?php endif ?>
             </span>
         <?php endforeach ?>

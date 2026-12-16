@@ -47,7 +47,7 @@ class ImageFetcher
         $host = strtolower(rtrim($parts['host'], '.'));
         $hosts = $this->config->getImageHosts();
         if (!$hosts) {
-            throw new LocalizedException(__('Adding images from a URL is off on this store: no image hosts are allowed. A developer can allow hosts with bin/magento config:set scandiweb_mcp/approval/image_hosts "cdn.example.com" (one or more, comma or newline separated).'));
+            throw new LocalizedException(__('Adding images from a URL is off on this store: no image hosts are allowed. An admin can allow hosts on Scandiweb > Scandiweb AI Connector for Magento > Connect AI.'));
         }
         $allowed = false;
         foreach ($hosts as $h) {

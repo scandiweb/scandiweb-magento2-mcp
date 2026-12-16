@@ -11,9 +11,11 @@ namespace Scandiweb\Mcp\Model\Change\Target;
 
 use Magento\Framework\App\Cache\TypeListInterface;
 use Magento\Framework\App\Config\ReinitableConfigInterface;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Config\Storage\WriterInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\LocalizedException;
+use Scandiweb\Mcp\Model\Change\AdvisingTargetInterface;
 use Scandiweb\Mcp\Model\Change\ScopedAclTargetInterface;
 use Scandiweb\Mcp\Model\StoreConfig\FieldResolver;
 
@@ -22,14 +24,15 @@ use Scandiweb\Mcp\Model\StoreConfig\FieldResolver;
  * compared and written; null means "not set here, inherited" — reverting such a change removes the override again.
  * An empty string is a value of its own (kind "config"), not "inherited".
  */
-class ConfigTarget implements ScopedAclTargetInterface
+class ConfigTarget implements ScopedAclTargetInterface, AdvisingTargetInterface
 {
     public function __construct(
         private readonly FieldResolver $fields,
         private readonly ResourceConnection $resource,
         private readonly WriterInterface $writer,
         private readonly TypeListInterface $cacheTypes,
-        private readonly ReinitableConfigInterface $reinitableConfig
+        private readonly ReinitableConfigInterface $reinitableConfig,
+        private readonly ScopeConfigInterface $scopeConfig
     ) {
     }
 
@@ -92,6 +95,27 @@ class ConfigTarget implements ScopedAclTargetInterface
         }
         $this->cacheTypes->cleanType('config');
         $this->reinitableConfig->reinit();
+    }
+
+    /**
+     * The diff shows the value stored at this scope (null = inherited); this says what shoppers get now and after.
+     */
+    public function advise(string $ref, ?int $storeId, array $before, array $after): array
+    {
+        $r = $this->parse($ref);
+        $effective = $this->scopeConfig->getValue($r['path'], $r['scope'] === 'default' ? 'default' : $r['scope'], $r['scope'] === 'default' ? null : $r['scope_id']);
+        $effective = $effective === null ? null : (string)$effective;
+        $show = fn($v) => $v === null ? '(empty)' : '"' . mb_strimwidth((string)$v, 0, 200, '…') . '"';
+        $lines = [];
+        if (($before['value'] ?? null) === null) {
+            $lines[] = sprintf('Not set at this scope now, so shoppers get the inherited value %s.', $show($effective));
+        } elseif ((string)$before['value'] !== $effective) {
+            $lines[] = sprintf('Shoppers see %s now (another scope or config.php/env.php wins over the stored value).', $show($effective));
+        }
+        if (array_key_exists('value', $after) && $after['value'] === null) {
+            $lines[] = 'After approval this scope inherits again from the parent scope.';
+        }
+        return $lines;
     }
 
     private function parse(string $ref): array

@@ -50,7 +50,7 @@ class CmsBlockTargetTest extends TestCase
         $logger->method('error')->willReturnCallback(function ($message, array $context = []) {
             $this->logged[] = [$message, $context['exception'] ?? null];
         });
-        return new CmsBlockTarget($repository, $usage, $logger);
+        return new CmsBlockTarget($repository, $usage, $logger, $this->createMock(\Scandiweb\Mcp\Model\Content\ThemeCss::class));
     }
 
     public function testSwitchingOnRefreshesWhereTheBlockShows(): void

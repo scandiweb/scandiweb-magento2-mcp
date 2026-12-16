@@ -24,6 +24,7 @@ use Scandiweb\Mcp\Model\Change\Target\CmsCreateTarget;
 
 class CmsCreateTargetTest extends TestCase
 {
+    private ?\Scandiweb\Mcp\Model\Content\PageLayouts $layouts = null;
     /** @var Page[] */
     private array $existing = [];
     private ?Page $stored = null;
@@ -61,7 +62,7 @@ class CmsCreateTargetTest extends TestCase
         $scope->method('names')->willReturn('uk_view');
         $scope->method('run')->willReturnCallback(fn($fn) => $fn());
         return new CmsCreateTarget($repo, $factory, $this->createMock(BlockRepositoryInterface::class),
-            $this->createMock(BlockInterfaceFactory::class), $builder, $scope, 'page');
+            $this->createMock(BlockInterfaceFactory::class), $builder, $scope, $this->layouts ?? $this->createMock(\Scandiweb\Mcp\Model\Content\PageLayouts::class), $this->createMock(\Scandiweb\Mcp\Model\Content\ThemeCss::class), 'page');
     }
 
     public function testAclForCreateAndForTheRevertDelete(): void

@@ -17,6 +17,9 @@ use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\RoleScopedToolInterface;
 use Scandiweb\Mcp\Model\Acl\AdminScope;
 use Scandiweb\Mcp\Model\Compat\CompatReport;
+use Scandiweb\Mcp\Model\Token\McpTokenUserContext;
+use Magento\User\Model\ResourceModel\User as UserResource;
+use Magento\User\Model\UserFactory;
 
 class StoreProfile implements RoleScopedToolInterface
 {
@@ -25,7 +28,10 @@ class StoreProfile implements RoleScopedToolInterface
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly ProductMetadataInterface $productMetadata,
         private readonly AdminScope $adminScope,
-        private readonly CompatReport $compat
+        private readonly CompatReport $compat,
+        private readonly McpTokenUserContext $userContext,
+        private readonly UserFactory $userFactory,
+        private readonly UserResource $userResource
     ) {
     }
 
@@ -41,7 +47,7 @@ class StoreProfile implements RoleScopedToolInterface
 
     public function aiGuidance(): string
     {
-        return 'Websites, store views, base currencies, locales, the Magento version and edition, and compatibility: which optional '
+        return 'Which admin this connection works as (connected_as: username, role), websites, store views, base currencies, locales, the Magento version and edition, and compatibility: which optional '
             . 'features this store has, which tools it does not offer and why, and notices (update available, untested Magento version). '
             . 'Call this first to learn store codes and currencies; when the user asks for something you have no tool for, check compatibility.tools_not_available.';
     }
@@ -94,10 +100,31 @@ class StoreProfile implements RoleScopedToolInterface
         }
         return ToolOutcome::ok([
             'magento' => $this->productMetadata->getName() . ' ' . $this->productMetadata->getEdition() . ' ' . $this->productMetadata->getVersion(),
+            'connected_as' => $this->connectedAs(),
             'websites' => $websites,
             'compatibility' => $this->compat->summary(),
         ] + ($scope->isRestricted() ? ['role_scope' => $scope->describe() + [
             'note' => 'Your admin role is limited to these websites/store views; other websites are hidden and cannot be changed.',
         ]] : []));
+    }
+
+    /** The admin this connection works as, so the user can see whose rights the AI has. */
+    private function connectedAs(): ?array
+    {
+        $identity = $this->userContext->getIdentity();
+        if (!$identity) {
+            return null;
+        }
+        $user = $this->userFactory->create();
+        $this->userResource->load($user, (int)$identity['admin_user_id']);
+        $role = $user->getId() ? $user->getRole() : null;
+        return [
+            'admin_user_id' => (int)$identity['admin_user_id'],
+            'username' => $user->getId() ? (string)$user->getUserName() : null,
+            'name' => $user->getId() ? trim($user->getFirstName() . ' ' . $user->getLastName()) : null,
+            'role' => $role && $role->getId() ? (string)$role->getRoleName() : null,
+            'client_id' => (string)$identity['client_id'],
+            'scope' => (string)$identity['scope'],
+        ];
     }
 }

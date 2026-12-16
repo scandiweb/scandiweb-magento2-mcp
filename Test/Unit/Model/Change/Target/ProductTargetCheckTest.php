@@ -68,14 +68,54 @@ class ProductTargetCheckTest extends TestCase
         return new ProductTarget(
             $this->repository,
             $this->action,
-            $this->createMock(ProductAttributeRules::class),
-            $this->createMock(Config::class),
+            $this->rules ?? $this->createMock(ProductAttributeRules::class),
+            $this->cfg ?? $this->createMock(Config::class),
             $this->resource,
             $config,
             $scope,
             $this->pageCache,
-            $this->productIndex ??= $this->createMock(\Scandiweb\Mcp\Model\Catalog\ProductIndex::class)
+            $this->productIndex ??= $this->createMock(\Scandiweb\Mcp\Model\Catalog\ProductIndex::class),
+            $this->attributeCollectionFactory()
         );
+    }
+
+    private ?ProductAttributeRules $rules = null;
+    private ?Config $cfg = null;
+
+    public function testStoreAttributesAreAcceptedAndTheRestSkippedWithAReason(): void
+    {
+        $this->storeAttributeCodes = ['gender', 'hero_layout'];
+        $this->rules = $this->createMock(ProductAttributeRules::class);
+        $this->rules->method('resolve')->willReturnMap([
+            ['gender', ['kind' => 'option', 'options' => ['5' => 'Women']]],
+            ['hero_layout', 'system/design attribute'],
+            ['nope', 'no such product attribute'],
+        ]);
+        $this->cfg = $this->createMock(Config::class);
+        $this->cfg->method('isAllProductAttributesAllowed')->willReturn(true);
+        $this->cfg->method('getExtraProductAttributes')->willReturn([]);
+        $target = $this->target();
+        $this->assertSame('option', $target->getFields()['gender']);
+        $this->assertArrayNotHasKey('gender', $target->schemaFields(), 'the schema stays short');
+        [$kept, $skipped] = \Scandiweb\Mcp\Tool\Change\ProductUpdate::splitChanges($target, ['gender' => 'Women', 'hero_layout' => 'x', 'nope' => 1, 'name' => 'A']);
+        $this->assertSame(['gender' => 'Women', 'name' => 'A'], $kept);
+        $this->assertSame(['hero_layout' => 'system/design attribute', 'nope' => 'no such product attribute'], $skipped);
+        $this->assertSame('5', $target->validateValue('gender', 'women'));
+    }
+
+    /** @var string[] user-defined attribute codes the fake store has */
+    private array $storeAttributeCodes = [];
+
+    private function attributeCollectionFactory(): \Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory
+    {
+        $collection = $this->getMockBuilder(\Magento\Catalog\Model\ResourceModel\Product\Attribute\Collection::class)
+            ->disableOriginalConstructor()->onlyMethods(['addFieldToFilter', 'getIterator'])->getMock();
+        $collection->method('addFieldToFilter')->willReturnSelf();
+        $collection->method('getIterator')->willReturnCallback(fn() => new \ArrayIterator(array_map(
+            fn($code) => new \Magento\Framework\DataObject(['attribute_code' => $code]), $this->storeAttributeCodes)));
+        $factory = $this->createMock(\Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory::class);
+        $factory->method('create')->willReturn($collection);
+        return $factory;
     }
 
     public function testSpecialPriceNotBelowPriceWarns(): void

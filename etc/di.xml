@@ -103,6 +103,7 @@
                 <item name="catalog_product_duplicate" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductDuplicate</item>
                 <item name="catalog_product_delete" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductDelete</item>
                 <item name="catalog_product_categories" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductCategories</item>
+                <item name="catalog_product_configurable_create" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductConfigurableCreate</item>
                 <item name="catalog_product_image_add" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductImageAdd</item>
                 <item name="catalog_product_image_update" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductImageUpdate</item>
                 <item name="catalog_product_image_remove" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductImageRemove</item>
@@ -203,6 +204,7 @@
                 <item name="product_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductCreateTarget</item>
                 <item name="product_delete" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductDeleteTarget</item>
                 <item name="product_categories" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductCategoriesTarget</item>
+                <item name="product_configurable_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ConfigurableCreateTarget</item>
                 <item name="product_image" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductImageTarget</item>
                 <item name="product_image_add" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductImageAddTarget</item>
                 <item name="product_image_remove" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductImageRemoveTarget</item>

@@ -24,6 +24,7 @@ use Scandiweb\Mcp\Model\StoreConfig\FieldResolver;
 
 class ConfigTargetTest extends TestCase
 {
+    private ?\Magento\Framework\App\Config\ScopeConfigInterface $scopeConfig = null;
     private array $writes = [];
     private ?string $locked = null;
 
@@ -40,7 +41,18 @@ class ConfigTargetTest extends TestCase
             $this->writes[] = ['delete', ...$args];
         });
         return new ConfigTarget($fields, $this->createMock(ResourceConnection::class), $writer,
-            $this->createMock(TypeListInterface::class), $this->createMock(ReinitableConfigInterface::class));
+            $this->createMock(TypeListInterface::class), $this->createMock(ReinitableConfigInterface::class), $this->scopeConfig ?? $this->createMock(\Magento\Framework\App\Config\ScopeConfigInterface::class));
+    }
+
+    public function testAdviceShowsWhatShoppersSee(): void
+    {
+        $this->scopeConfig = $this->createMock(\Magento\Framework\App\Config\ScopeConfigInterface::class);
+        $this->scopeConfig->method('getValue')->willReturn('Inherited');
+        $target = $this->target();
+        $ref = ConfigTarget::ref('general/store_information/name', 'stores', 2);
+        $this->assertSame(['Not set at this scope now, so shoppers get the inherited value "Inherited".'], $target->advise($ref, null, ['value' => null], ['value' => 'New']));
+        $this->assertSame(['Shoppers see "Inherited" now (another scope or config.php/env.php wins over the stored value).', 'After approval this scope inherits again from the parent scope.'],
+            $target->advise($ref, null, ['value' => 'Stored'], ['value' => null]));
     }
 
     public function testEmptyValueIsSavedAndNullRemovesTheOverride(): void

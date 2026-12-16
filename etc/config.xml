@@ -27,6 +27,7 @@ chatgpt.com</cimd_hosts>
             <approval>
                 <chat_enabled>1</chat_enabled>
                 <extra_product_attributes/>
+                <all_product_attributes>1</all_product_attributes>
                 <image_hosts/>
             </approval>
             <api_bridge>

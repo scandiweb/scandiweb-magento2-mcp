@@ -99,6 +99,11 @@ class Config
         return array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,]+/', $raw) ?: []))));
     }
 
+    public function isAllProductAttributesAllowed(): bool
+    {
+        return $this->scopeConfig->isSetFlag(self::PREFIX . 'approval/all_product_attributes');
+    }
+
     public function isApiBridgeEnabled(): bool
     {
         return $this->scopeConfig->isSetFlag(self::PREFIX . 'api_bridge/enabled');

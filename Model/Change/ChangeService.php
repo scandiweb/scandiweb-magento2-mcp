@@ -67,6 +67,12 @@ class ChangeService
         if ($storeNote) {
             array_unshift($warnings, $storeNote);
         }
+        foreach ($this->repository->pendingFor($type, $ref, $storeId) as $other) {
+            if ($same = array_intersect(array_keys($after), array_keys((array)$other['after_values']))) {
+                $warnings[] = sprintf('Change %s, still pending, also changes %s. Whichever is approved second will be refused as stale or overwrite it; reject the one that is not wanted.',
+                    $other['uuid'], implode(', ', $same));
+            }
+        }
         if (!$after) {
             throw new LocalizedException(__('Nothing would change: the values are already like that.'));
         }

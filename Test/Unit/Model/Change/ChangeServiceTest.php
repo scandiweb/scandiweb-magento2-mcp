@@ -58,6 +58,11 @@ class FakeRepo extends ChangeRepository
     public array $rows = [];
     public function insert(array $row): string { $u = bin2hex(random_bytes(16)); $this->rows[$u] = $row + ['uuid' => $u, 'status' => 'pending', 'created_at' => 'now']; return $u; }
     public function get(string $uuid): ?array { return $this->rows[$uuid] ?? null; }
+    public function pendingFor(string $type, string $ref, ?int $storeId): array
+    {
+        return array_values(array_filter($this->rows, fn($r) => ($r['status'] ?? '') === 'pending' && $r['target_type'] === $type
+            && $r['target_ref'] === $ref && ($r['store_id'] ?? null) === $storeId));
+    }
     public function transition(string $uuid, string $from, string $to, array $extra = []): bool
     {
         if (($this->rows[$uuid]['status'] ?? null) !== $from) { return false; }
@@ -190,6 +195,14 @@ class ChangeServiceTest extends TestCase
     private function propose(array $changes = ['price' => '12.5']): array
     {
         return $this->service()->propose($this->identity, 'catalog_product_update', 'product', 'SKU1', 2, $changes, 'test');
+    }
+
+    public function testASecondPendingProposalOnTheSameFieldIsFlagged(): void
+    {
+        $first = $this->propose(['price' => '12.5']);
+        $this->assertArrayNotHasKey('warnings', $first);
+        $second = $this->propose(['price' => '13', 'name' => 'Shirt 2']);
+        $this->assertStringContainsString($first['change_id'] . ', still pending, also changes price', implode(' ', $second['warnings']));
     }
 
     public function testProposeDoesNotApply(): void

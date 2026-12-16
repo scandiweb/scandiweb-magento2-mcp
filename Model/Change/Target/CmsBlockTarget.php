@@ -16,6 +16,7 @@ use Psr\Log\LoggerInterface;
 use Scandiweb\Mcp\Model\Change\AdvisingTargetInterface;
 use Scandiweb\Mcp\Model\Change\NotingTargetInterface;
 use Scandiweb\Mcp\Model\Content\CmsBlockUsage;
+use Scandiweb\Mcp\Model\Content\ThemeCss;
 
 /**
  * CMS blocks have no per-store values (a block is assigned to store views), so store_id is ignored.
@@ -33,7 +34,8 @@ class CmsBlockTarget implements AdvisingTargetInterface, NotingTargetInterface
     public function __construct(
         private readonly BlockRepositoryInterface $repository,
         private readonly CmsBlockUsage $usage,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly ThemeCss $themeCss
     ) {
     }
 
@@ -93,14 +95,19 @@ class CmsBlockTarget implements AdvisingTargetInterface, NotingTargetInterface
 
     public function advise(string $ref, ?int $storeId, array $before, array $after): array
     {
+        $lines = [];
+        if (isset($after['content']) && ($css = $this->themeCss->warning('content', (string)$after['content']))) {
+            $lines[] = $css;
+        }
         if (!array_key_exists('is_active', $after)) {
-            return [];
+            return $lines;
         }
         $item = $this->get($ref);
         if (!$this->usage->find((int)$item->getId(), (string)$item->getIdentifier())['untraced']) {
-            return [];
+            return $lines;
         }
-        return [$after['is_active'] ? self::FPC_ON : self::FPC_ON_REVERT];
+        $lines[] = $after['is_active'] ? self::FPC_ON : self::FPC_ON_REVERT;
+        return $lines;
     }
 
     private function get(string $ref)

@@ -15,6 +15,7 @@ use Scandiweb\Mcp\Api\RoleScopedToolInterface;
 use Scandiweb\Mcp\Model\Change\BatchTargetInterface;
 use Scandiweb\Mcp\Model\Change\ChangeService;
 use Scandiweb\Mcp\Model\Change\TargetPool;
+use Scandiweb\Mcp\Model\Change\Target\ProductTarget;
 use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\Token\McpTokenUserContext;
 
@@ -55,8 +56,9 @@ class ProductBulkUpdate implements RoleScopedToolInterface
 
     public function argumentsSchema(): array
     {
-        $fields = AbstractProposeTool::fieldProperties($this->target()->getFields());
-        $changes = ['type' => 'object', 'properties' => $fields, 'additionalProperties' => false];
+        $row = $this->target()->getRowTarget();
+        $changes = $row instanceof ProductTarget ? ProductUpdate::changesSchema($row)
+            : ['type' => 'object', 'properties' => AbstractProposeTool::fieldProperties($row->getFields()), 'additionalProperties' => false];
         return [
             'type' => 'object',
             'properties' => [
@@ -88,11 +90,18 @@ class ProductBulkUpdate implements RoleScopedToolInterface
     public function invoke(array $arguments): ToolOutcome
     {
         $common = (array)($arguments['changes_for_all'] ?? []);
+        $row = $this->target()->getRowTarget();
         $rows = [];
+        $skipped = [];
         foreach ($arguments['products'] as $product) {
             $changes = (array)($product['changes'] ?? []) + $common;
+            if ($row instanceof ProductTarget) {
+                [$changes, $notHere] = ProductUpdate::splitChanges($row, $changes);
+                $skipped += $notHere;
+            }
             if (!$changes) {
-                return ToolOutcome::fail(sprintf('No changes for SKU %s: give products[].changes or changes_for_all.', $product['sku']));
+                return ToolOutcome::fail(sprintf('No changes for SKU %s: give products[].changes or changes_for_all.%s', $product['sku'],
+                    $skipped ? ' Not changeable: ' . ProductUpdate::describe($skipped) . '.' : ''));
             }
             if (!empty($arguments['store_id']) && array_key_exists('url_key', $changes)) {
                 return ToolOutcome::fail(sprintf('SKU %s: URL keys can only be changed for All Store Views (leave out store_id).', $product['sku']));
@@ -110,7 +119,8 @@ class ProductBulkUpdate implements RoleScopedToolInterface
         $how = $this->config->isChatApprovalEnabled()
             ? 'Show the user the number of products, the fields and a few rows; the full table is at review_url. If the user explicitly confirms, call change_apply with this change_id; or the user approves at review_url in Magento admin.'
             : 'Show the user the number of products, the fields, a few rows and the review_url. An admin must open it and click Approve in Magento admin; you cannot apply it yourself.';
-        return ToolOutcome::ok(['applied' => false, 'undo' => 'One Revert on the review page restores every product.', 'next_step' => $how] + $change);
+        return ToolOutcome::ok(['applied' => false, 'undo' => 'One Revert on the review page restores every product.', 'next_step' => $how] + $change
+            + ($skipped ? ['skipped_fields' => $skipped] : []));
     }
 
     private function target(): BatchTargetInterface

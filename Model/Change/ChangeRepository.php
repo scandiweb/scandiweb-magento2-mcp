@@ -41,10 +41,10 @@ class ChangeRepository
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function getList(?string $status = null, ?int $adminUserId = null, int $limit = 50): array
+    public function getList(?string $status = null, ?int $adminUserId = null, int $limit = 50, int $offset = 0): array
     {
         $connection = $this->resource->getConnection();
-        $select = $connection->select()->from($this->table())->order('entity_id DESC')->limit($limit);
+        $select = $connection->select()->from($this->table())->order('entity_id DESC')->limit($limit, $offset);
         if ($status !== null) {
             $select->where('status = ?', $status);
         }
@@ -52,6 +52,30 @@ class ChangeRepository
             $select->where('admin_user_id = ?', $adminUserId);
         }
         return array_map(fn($r) => $this->hydrate($r), $connection->fetchAll($select));
+    }
+
+    /** @return array[] pending changes of one target (the same store view), newest first */
+    public function pendingFor(string $type, string $ref, ?int $storeId): array
+    {
+        $connection = $this->resource->getConnection();
+        $select = $connection->select()->from($this->table())
+            ->where('status = ?', 'pending')->where('target_type = ?', $type)->where('target_ref = ?', $ref)
+            ->order('entity_id DESC')->limit(20);
+        $storeId === null ? $select->where('store_id IS NULL') : $select->where('store_id = ?', $storeId);
+        return array_map(fn($r) => $this->hydrate($r), $connection->fetchAll($select));
+    }
+
+    public function count(?string $status = null, ?int $adminUserId = null): int
+    {
+        $connection = $this->resource->getConnection();
+        $select = $connection->select()->from($this->table(), ['COUNT(*)']);
+        if ($status !== null) {
+            $select->where('status = ?', $status);
+        }
+        if ($adminUserId !== null) {
+            $select->where('admin_user_id = ?', $adminUserId);
+        }
+        return (int)$connection->fetchOne($select);
     }
 
     /**

@@ -18,6 +18,8 @@ use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Change\HtmlRisk;
+use Scandiweb\Mcp\Model\Content\PageLayouts;
+use Scandiweb\Mcp\Model\Content\ThemeCss;
 use Scandiweb\Mcp\Model\Change\PreparingTargetInterface;
 use Scandiweb\Mcp\Model\Change\RevertibleActionTargetInterface;
 
@@ -36,6 +38,8 @@ class CmsCreateTarget implements PreparingTargetInterface, RevertibleActionTarge
         private readonly BlockInterfaceFactory $blockFactory,
         private readonly SearchCriteriaBuilder $searchCriteriaBuilder,
         private readonly CatalogScope $scope,
+        private readonly PageLayouts $layouts,
+        private readonly ThemeCss $themeCss,
         private readonly string $entity = 'page'
     ) {
     }
@@ -99,8 +103,12 @@ class CmsCreateTarget implements PreparingTargetInterface, RevertibleActionTarge
             foreach (self::PAGE_ONLY as $field) {
                 $params[$field] = isset($in[$field]) && $in[$field] !== '' ? (string)$in[$field] : null;
             }
+            $params['page_layout'] = isset($in['page_layout']) && $in['page_layout'] !== '' ? $this->layouts->assert((string)$in['page_layout']) : null;
         }
         $warnings = [];
+        if ($css = $this->themeCss->warning('content', $params['content'])) {
+            $warnings[] = $css;
+        }
         if ($risks = HtmlRisk::scan($params['content'])) {
             $warnings[] = sprintf('content adds %s. This runs in the browser of everyone who views it; the approver must check it is intended.', implode(', ', $risks));
         }
@@ -111,6 +119,9 @@ class CmsCreateTarget implements PreparingTargetInterface, RevertibleActionTarge
         ];
         if ($this->isPage()) {
             $lines[] = sprintf('URL: /%s (in the store views above)%s.', $identifier, $params['is_active'] ? '' : ', once enabled');
+            $lines[] = $params['page_layout'] !== null
+                ? sprintf('Layout: %s.', $params['page_layout'])
+                : 'Layout: the store default for CMS pages (give page_layout, e.g. 1column, for a page without sidebar).';
             $set = array_keys(array_filter(array_intersect_key($params, array_flip(self::PAGE_ONLY)), fn($v) => $v !== null));
             if ($set) {
                 $lines[] = 'Also sets: ' . implode(', ', $set) . '.';

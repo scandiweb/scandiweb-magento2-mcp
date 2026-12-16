@@ -34,6 +34,7 @@ class PageCreate extends AbstractCreate
             'type' => 'object',
             'properties' => $this->commonProperties() + [
                 'content_heading' => ['type' => 'string', 'maxLength' => 255],
+                'page_layout' => ['type' => 'string', 'maxLength' => 64, 'description' => 'Layout code, e.g. 1column (full width), 2columns-left, cms-full-width; default = the store default for CMS pages.'],
                 'meta_title' => ['type' => 'string', 'maxLength' => 255],
                 'meta_keywords' => ['type' => 'string', 'maxLength' => 2000],
                 'meta_description' => ['type' => 'string', 'maxLength' => 2000],

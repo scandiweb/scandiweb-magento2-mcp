@@ -51,11 +51,41 @@ class Post extends Action implements HttpPostActionInterface
                 $this->cacheTypes->cleanType('config');
                 $this->reinitableConfig->reinit();
                 $this->messageManager->addSuccessMessage(__('The REST bridge is on for every route your role allows; changes through it are proposals that wait for approval.'));
+            } elseif ($do === 'images') {
+                $this->require('Scandiweb_Mcp::connector_settings');
+                $hosts = self::hosts((string)$this->getRequest()->getParam('hosts'));
+                $this->writer->save('scandiweb_mcp/approval/image_hosts', implode("\n", $hosts));
+                $this->cacheTypes->cleanType('config');
+                $this->reinitableConfig->reinit();
+                $this->messageManager->addSuccessMessage(__('The AI may now add images from: %1. Every image is still a proposal that waits for approval.', implode(', ', $hosts)));
             }
         } catch (LocalizedException $e) {
             $this->messageManager->addErrorMessage($e->getMessage());
         }
         return $this->resultRedirectFactory->create()->setPath('*/*/index');
+    }
+
+    /**
+     * @return string[] lower-case host names
+     * @throws LocalizedException when one is not a plain host name
+     */
+    public static function hosts(string $input): array
+    {
+        $hosts = [];
+        foreach (preg_split('/[\s,]+/', strtolower(trim($input))) ?: [] as $host) {
+            $host = rtrim(preg_replace('#^https?://#', '', $host) ?? '', '/.');
+            if ($host === '') {
+                continue;
+            }
+            if (!preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $host)) {
+                throw new LocalizedException(__('"%1" is not a host name such as cdn.example.com.', $host));
+            }
+            $hosts[$host] = $host;
+        }
+        if (!$hosts) {
+            throw new LocalizedException(__('Give at least one host name, such as cdn.example.com.'));
+        }
+        return array_values($hosts);
     }
 
     private function require(string $resource): void

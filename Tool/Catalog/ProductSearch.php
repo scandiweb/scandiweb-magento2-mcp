@@ -56,6 +56,8 @@ class ProductSearch extends AbstractReadTool implements RoleScopedToolInterface
                 'sku' => ['type' => 'string', 'maxLength' => 64, 'description' => 'Part of the SKU.'],
                 'type_id' => ['type' => 'string', 'enum' => ['simple', 'configurable', 'virtual', 'bundle', 'grouped', 'downloadable', 'giftcard']],
                 'status' => ['type' => 'string', 'enum' => ['enabled', 'disabled']],
+                'visibility' => ['type' => 'string', 'enum' => ['visible', 'not_visible', 'catalog', 'search', 'catalog_search'],
+                    'description' => 'visible = shown in the catalog and/or search (leaves out hidden variants of configurable products).'],
                 'price_from' => ['type' => 'number', 'minimum' => 0],
                 'price_to' => ['type' => 'number', 'minimum' => 0],
                 'store_id' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Store view id for its own names and prices (see store_info); default the default scope.'],
@@ -84,6 +86,11 @@ class ProductSearch extends AbstractReadTool implements RoleScopedToolInterface
         }
         if (!empty($arguments['status'])) {
             $filters[] = ['status', $arguments['status'] === 'enabled' ? 1 : 2, 'eq'];
+        }
+        if (!empty($arguments['visibility'])) {
+            $filters[] = $arguments['visibility'] === 'visible'
+                ? ['visibility', [2, 3, 4], 'in']
+                : ['visibility', \Scandiweb\Mcp\Model\Change\Target\ProductTarget::VISIBILITY[$arguments['visibility']], 'eq'];
         }
         if (isset($arguments['price_from'])) {
             $filters[] = ['price', $arguments['price_from'], 'gteq'];

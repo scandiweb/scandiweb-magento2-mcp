@@ -17,6 +17,8 @@ use Scandiweb\Mcp\Model\Token\McpTokenUserContext;
 
 class ChangeList implements RoleScopedToolInterface
 {
+    private const PAGE_SIZE = 50;
+
     public function __construct(
         private readonly ChangeRepository $repository,
         private readonly ChangeService $changes,
@@ -36,7 +38,7 @@ class ChangeList implements RoleScopedToolInterface
 
     public function aiGuidance(): string
     {
-        return 'Changes proposed through this connection by the current admin, newest first, with status (pending, applied, rejected, failed, reverted, expired) and diff.';
+        return 'Changes proposed through this connection by the current admin, newest first, 50 per page (next_page when there are more), with status (pending, applied, rejected, failed, reverted, expired) and diff.';
     }
 
     public function argumentsSchema(): array
@@ -46,6 +48,7 @@ class ChangeList implements RoleScopedToolInterface
             'properties' => [
                 'status' => ['type' => 'string', 'enum' => ['pending', 'applied', 'rejected', 'failed', 'reverted', 'expired']],
                 'change_id' => ['type' => 'string', 'maxLength' => 32, 'description' => 'One change only.'],
+                'page' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Page of 50, newest first (default 1).'],
             ],
             'additionalProperties' => false,
         ];
@@ -71,10 +74,17 @@ class ChangeList implements RoleScopedToolInterface
             }
             return ToolOutcome::ok($this->changes->present($change));
         }
+        $page = (int)($arguments['page'] ?? 1);
+        $status = $arguments['status'] ?? null;
+        $total = $this->repository->count($status, $adminId);
         $items = array_map(
             fn($c) => $this->changes->present($c),
-            $this->repository->getList($arguments['status'] ?? null, $adminId, 50)
+            $this->repository->getList($status, $adminId, self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE)
         );
-        return ToolOutcome::ok(['items' => $items, 'count' => count($items)]);
+        $result = ['items' => $items, 'count' => count($items), 'total' => $total, 'page' => $page];
+        if ($page * self::PAGE_SIZE < $total) {
+            $result['next_page'] = $page + 1;
+        }
+        return ToolOutcome::ok($result);
     }
 }

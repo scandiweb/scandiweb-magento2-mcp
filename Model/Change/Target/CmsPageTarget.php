@@ -16,6 +16,8 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Scandiweb\Mcp\Model\Change\AdvisingTargetInterface;
 use Scandiweb\Mcp\Model\Change\CheckingTargetInterface;
 use Scandiweb\Mcp\Model\Change\ValidatingTargetInterface;
+use Scandiweb\Mcp\Model\Content\PageLayouts;
+use Scandiweb\Mcp\Model\Content\ThemeCss;
 
 /**
  * CMS pages have no per-store values (a page is assigned to store views), so store_id is ignored.
@@ -24,19 +26,24 @@ use Scandiweb\Mcp\Model\Change\ValidatingTargetInterface;
 class CmsPageTarget implements ValidatingTargetInterface, CheckingTargetInterface, AdvisingTargetInterface
 {
     public const IDENTIFIER_PATTERN = '/^[a-z0-9][a-z0-9_\/-]+(\.[a-z0-9_-]+)?$/';
-    private const FIELDS = ['title' => 'string', 'identifier' => 'string', 'content_heading' => 'text', 'content' => 'html', 'is_active' => 'bool', 'meta_title' => 'text', 'meta_keywords' => 'text', 'meta_description' => 'text'];
+    private const FIELDS = ['title' => 'string', 'identifier' => 'string', 'page_layout' => 'text', 'content_heading' => 'text', 'content' => 'html', 'is_active' => 'bool', 'meta_title' => 'text', 'meta_keywords' => 'text', 'meta_description' => 'text'];
 
     /** The page of the last load(): check() runs right after it in ChangeService::propose(). */
     private int $loadedId = 0;
 
     public function __construct(
         private readonly PageRepositoryInterface $repository,
-        private readonly SearchCriteriaBuilder $searchCriteriaBuilder
+        private readonly SearchCriteriaBuilder $searchCriteriaBuilder,
+        private readonly PageLayouts $layouts,
+        private readonly ThemeCss $themeCss
     ) {
     }
 
     public function validateValue(string $field, mixed $value): mixed
     {
+        if ($field === 'page_layout') {
+            return $value === null || $value === '' ? null : $this->layouts->assert((string)$value);
+        }
         if ($field !== 'identifier') {
             return $value;
         }
@@ -65,10 +72,14 @@ class CmsPageTarget implements ValidatingTargetInterface, CheckingTargetInterfac
 
     public function advise(string $ref, ?int $storeId, array $before, array $after): array
     {
-        if (!isset($after['identifier'])) {
-            return [];
+        $lines = [];
+        if (isset($after['content']) && ($css = $this->themeCss->warning('content', (string)$after['content']))) {
+            $lines[] = $css;
         }
-        return [sprintf('The page moves from /%s to /%s. Magento keeps no redirect for CMS pages, so links to /%s (menus, other pages, search engines) stop working.',
+        if (!isset($after['identifier'])) {
+            return $lines;
+        }
+        return [...$lines, sprintf('The page moves from /%s to /%s. Magento keeps no redirect for CMS pages, so links to /%s (menus, other pages, search engines) stop working.',
             $before['identifier'], $after['identifier'], $before['identifier'])];
     }
 
