@@ -24,17 +24,20 @@ $apps = [
         [__('For the whole organisation (Owners)'), $block->claudeInstallUrl(true), false],
     ]],
     'chatgpt' => ['ChatGPT', '#10a37f', [
-        __('On the web: Settings → Apps → Developer mode.'),
-        __('Add new app, paste the MCP address.'),
-        __('Authentication: OAuth.'),
-        __('Log in to this admin, click Allow.'),
-    ], ''],
+        __('The button copies the address and opens ChatGPT.'),
+        __('Settings → Apps → Developer mode → Add new app, paste.'),
+        __('Authentication: OAuth. Log in to this admin, click Allow.'),
+    ], __('ChatGPT has no link that adds a connector by itself, so this is one paste.'), [
+        [__('Copy address and open ChatGPT'), 'https://chatgpt.com/', 'copy'],
+    ]],
     'copilot' => ['Microsoft Copilot', '#2b7cd3', [
-        __('Copilot Studio → your agent → Tools → Add a tool.'),
-        __('Model Context Protocol, paste the MCP address.'),
+        __('The button copies the address and opens Copilot Studio.'),
+        __('Your agent → Tools → Add a tool → Model Context Protocol, paste.'),
         $block->dcr() ? __('OAuth 2.0 → Dynamic discovery.') : __('OAuth 2.0 → Manual, with a client that has a secret.'),
         __('Connect, log in to this admin, click Allow.'),
-    ], ''],
+    ], '', [
+        [__('Copy address and open Copilot Studio'), 'https://copilotstudio.microsoft.com/', 'copy'],
+    ]],
     'vscode' => ['GitHub Copilot in VS Code', '#6e40c9', [
         __('Click the button; VS Code asks you to install the server.'),
         __('Start it, log in to this admin, click Allow.'),
@@ -95,8 +98,9 @@ $apps = [
         <?php foreach ($apps as $app): [$name, $color, $steps, $hint] = $app; $buttons = $app[4] ?? []; ?>
             <div class="smcp-card" style="--c: <?= $escaper->escapeHtmlAttr($color) ?>">
                 <h3><?= $e($name) ?></h3>
-                <?php foreach ($buttons as [$label, $href, $primary]): ?>
-                    <a class="smcp-btn <?= $primary ? 'primary' : '' ?>" href="<?= $escaper->escapeUrl($href) ?>" target="_blank" rel="noopener"><?= $e($label) ?></a>
+                <?php foreach ($buttons as [$label, $href, $kind]): ?>
+                    <a class="smcp-btn <?= $kind ? 'primary' : '' ?>" href="<?= $escaper->escapeUrl($href) ?>" target="_blank" rel="noopener"
+                        <?= $kind === 'copy' ? 'data-copy-open="' . $escaper->escapeHtmlAttr($url) . '"' : '' ?>><?= $e($label) ?></a>
                 <?php endforeach ?>
                 <ol><?php foreach ($steps as $s): ?><li><?= $e($s) ?></li><?php endforeach ?></ol>
                 <?php if ($hint !== ''): ?><small><?= $e($hint) ?></small><?php endif ?>
@@ -121,6 +125,13 @@ $apps = [
     </div>
 </div>
 <script>
+    // Copy first, then let the link open the app in a new tab (the click is still a user gesture for the clipboard).
+    document.querySelectorAll('.smcp [data-copy-open]').forEach(function (a) {
+        a.addEventListener('click', function () {
+            navigator.clipboard.writeText(a.getAttribute('data-copy-open'));
+            var t = a.textContent; a.textContent = '✔ Copied, paste it there'; setTimeout(function () { a.textContent = t; }, 4000);
+        });
+    });
     document.querySelectorAll('.smcp [data-copy]').forEach(function (b) {
         b.addEventListener('click', function () {
             navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () {
