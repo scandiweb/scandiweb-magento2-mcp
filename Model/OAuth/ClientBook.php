@@ -158,6 +158,28 @@ class ClientBook
         ) > 0 || ($this->get($clientId)['allowed_scopes'] ?? null) === $scopes;
     }
 
+    /**
+     * Makes the client confidential (or rotates its secret). The plain secret is returned once and kept only as a hash.
+     */
+    public function issueSecret(string $clientId): string
+    {
+        $secret = 'smcp-secret-' . bin2hex(random_bytes(24));
+        $updated = $this->resource->getConnection()->update(
+            $this->table(),
+            ['secret_hash' => hash('sha256', $secret)],
+            ['client_id = ?' => $clientId, 'revoked = ?' => 0]
+        );
+        if ($updated < 1) {
+            throw new LocalizedException(__('Unknown or revoked client "%1".', $clientId));
+        }
+        return $secret;
+    }
+
+    public function verifySecret(array $client, string $secret): bool
+    {
+        return $client['secret_hash'] !== '' && $secret !== '' && hash_equals($client['secret_hash'], hash('sha256', $secret));
+    }
+
     public function revoke(string $clientId): bool
     {
         $connection = $this->resource->getConnection();
@@ -178,6 +200,8 @@ class ClientBook
             'allowed_scopes' => array_values(array_filter(explode(' ', (string)$row['allowed_scopes']))),
             'revoked' => (int)$row['revoked'],
             'created_at' => (string)($row['created_at'] ?? ''),
+            'secret_hash' => (string)($row['secret_hash'] ?? ''),
+            'confidential' => (string)($row['secret_hash'] ?? '') !== '',
         ];
     }
 

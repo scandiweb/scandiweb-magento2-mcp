@@ -19,6 +19,7 @@
                 <access_token_ttl>3600</access_token_ttl>
                 <refresh_token_ttl>2592000</refresh_token_ttl>
                 <cimd_enabled>1</cimd_enabled>
+                <dcr_enabled>1</dcr_enabled>
                 <cimd_hosts>claude.ai
 claude.com
 chatgpt.com</cimd_hosts>

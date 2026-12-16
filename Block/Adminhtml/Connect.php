@@ -63,6 +63,11 @@ class Connect extends Template
         return $this->config->isCimdEnabled();
     }
 
+    public function dcr(): bool
+    {
+        return $this->config->isDcrEnabled();
+    }
+
     public function hasClient(string $id): bool
     {
         return $this->clients->get($id) !== null;

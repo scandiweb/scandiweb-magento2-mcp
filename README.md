@@ -114,6 +114,10 @@ Claude connects from Anthropic's cloud, so the store needs a public HTTPS addres
    - In Claude: *Customize → Connectors → Add custom connector* → URL → *Sign-in method: OAuth → Your own OAuth client* → client ID. On Team/Enterprise only an Owner can add a custom connector.
    - The browser opens the Magento admin login and then the consent screen. The consent screen shows the client name, **the host the access goes to**, the scopes and the admin's role.
 
+### Microsoft Copilot
+
+Copilot Studio connects with *Dynamic discovery*: it reads `/.well-known/oauth-authorization-server`, registers itself at `registration_endpoint` (RFC 7591, setting *Allow AI apps to register themselves*, on by default, 10 per hour per address) and signs in with its client secret plus PKCE. Self-registered clients are listed in *AI clients and tokens* and can be revoked. Admins can also give any client a secret (*issue a client secret* / *Add secret*) for apps that use Manual OAuth settings. Clients without a secret keep working with PKCE only.
+
 ## Tools
 
 Read tools (R) run immediately. Change tools (W) need scope `mcp:write` and *Let the AI propose store changes*, and they only create proposals.

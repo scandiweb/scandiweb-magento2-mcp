@@ -28,6 +28,9 @@ Everything needed is on after install. In **Stores → Configuration → Service
 - **Connector endpoint → Accept AI connections**: Yes by default. No switches the connector off.
 - **Let the AI propose store changes**: Yes by default. Every change waits for a person to approve it in the admin. No gives read-only access.
 - **Security → Allow AI clients that sign in with a metadata URL**: Yes by default, so Claude and ChatGPT connect without step 4.
+- **Security → Allow AI apps to register themselves (DCR)**: Yes by default, so Microsoft Copilot Studio sets itself up from the MCP address.
+
+The easiest way through all of this is **AI Connector → Connect AI** in the admin menu: it checks the setup, shows the MCP address and the steps for each AI app.
 
 ## 3. Give your admin role access
 
@@ -68,6 +71,14 @@ bin/magento scandiweb:mcp:client:create --name=Claude --redirect-uri=https://cla
 Done. Ask Claude, for example: *"Give me today's store summary"* or *"Which orders need attention?"*
 
 ---
+
+## Connect from Microsoft Copilot (Copilot Studio)
+
+1. In Copilot Studio open your agent → **Tools → Add a tool → New tool → Model Context Protocol**.
+2. **Server URL:** `https://your-store.com/rest/V1/mcp`.
+3. **Authentication:** OAuth 2.0 → **Dynamic discovery**. Copilot registers itself; the client appears in *AI clients and tokens* as "… (self-registered)".
+   If self-registration is off, choose **Manual** and create a client in *AI clients and tokens* with **issue a client secret** ticked; enter its client ID and secret, and add the redirect URL Copilot Studio shows to that client.
+4. Create, then connect: log in to the Magento admin and click **Allow**.
 
 ## Approving changes
 

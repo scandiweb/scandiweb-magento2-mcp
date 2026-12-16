@@ -17,6 +17,7 @@
         <column xsi:type="int" name="created_by" unsigned="true" nullable="true" comment="admin_user.user_id"/>
         <column xsi:type="timestamp" name="created_at" nullable="false" default="CURRENT_TIMESTAMP"/>
         <column xsi:type="smallint" name="revoked" unsigned="true" nullable="false" default="0"/>
+        <column xsi:type="varchar" name="secret_hash" length="64" nullable="true" comment="sha256 of the client secret; empty for public (PKCE-only) clients"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="entity_id"/>
         </constraint>

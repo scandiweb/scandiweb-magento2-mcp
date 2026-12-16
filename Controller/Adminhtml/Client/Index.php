@@ -67,7 +67,16 @@ class Index extends Action implements HttpGetActionInterface, HttpPostActionInte
                         (int)$this->authSession->getUser()->getId(),
                         trim((string)($post['client_id'] ?? '')) ?: null
                     );
-                    $this->messageManager->addSuccessMessage(__('Client created. client_id: %1', $id));
+                    if (!empty($post['confidential'])) {
+                        $secret = $this->clients->issueSecret($id);
+                        $this->messageManager->addSuccessMessage(__('Client created. client_id: %1  client_secret (shown once, copy it now): %2', $id, $secret));
+                    } else {
+                        $this->messageManager->addSuccessMessage(__('Client created. client_id: %1', $id));
+                    }
+                    break;
+                case 'new_secret':
+                    $secret = $this->clients->issueSecret((string)$post['client_id']);
+                    $this->messageManager->addSuccessMessage(__('New client_secret for %1 (shown once; the old one stopped working): %2', (string)$post['client_id'], $secret));
                     break;
                 case 'scopes':
                     $scopes = array_values(array_filter([(string)($post['scope_read'] ?? ''), (string)($post['scope_write'] ?? '')]));
@@ -103,7 +112,7 @@ class Index extends Action implements HttpGetActionInterface, HttpPostActionInte
         foreach ($this->clients->allClients() as $c) {
             $id = $this->e($c['client_id']);
             $scopes = $c['allowed_scopes'];
-            $rows .= '<tr><td><b>' . $this->e($c['name']) . '</b><br><small>' . $id . '</small></td>'
+            $rows .= '<tr><td><b>' . $this->e($c['name']) . '</b><br><small>' . $id . ($c['confidential'] ? ' · has a secret' : '') . '</small></td>'
                 . '<td><small>' . $this->e(implode("\n", $c['redirect_uris'])) . '</small></td>'
                 . '<td>' . ($c['revoked'] ? '<span class="st rejected">revoked</span>' : $this->form(
                     '<input type="hidden" name="do" value="scopes"><input type="hidden" name="client_id" value="' . $id . '">'
@@ -114,6 +123,9 @@ class Index extends Action implements HttpGetActionInterface, HttpPostActionInte
                 . '<td>' . ($c['revoked'] ? '' : $this->form(
                     '<input type="hidden" name="do" value="revoke_client"><input type="hidden" name="client_id" value="' . $id . '"><button type="submit">Revoke</button>',
                     'Revoke this client? All its connections stop immediately.'
+                ) . ' ' . $this->form(
+                    '<input type="hidden" name="do" value="new_secret"><input type="hidden" name="client_id" value="' . $id . '"><button type="submit">' . ($c['confidential'] ? 'New secret' : 'Add secret') . '</button>',
+                    $c['confidential'] ? 'Issue a new secret? The current one stops working at once.' : 'Give this client a secret? From then on it must send the secret with every token request.'
                 )) . '</td></tr>';
         }
         return '<h1>AI clients and tokens</h1><p>MCP address for AI clients: <b>' . $this->e($this->urls->getResource()) . '</b></p>'
@@ -141,6 +153,7 @@ class Index extends Action implements HttpGetActionInterface, HttpPostActionInte
             . '<tr><th>Redirect URIs</th><td><textarea name="redirect_uris" rows="3" style="width:60%" placeholder="https://claude.ai/api/mcp/auth_callback"></textarea><br><small>Exact URLs, one per line. https only (http only for localhost).</small></td></tr>'
             . '<tr><th>Client ID</th><td><input name="client_id" maxlength="64" style="width:40%" placeholder="(random)"></td></tr>'
             . '<tr><th>May request</th><td><label><input type="checkbox" name="scope_read" value="mcp:read" checked> read</label> <label><input type="checkbox" name="scope_write" value="mcp:write"> write (changes still need approval)</label></td></tr>'
+            . '<tr><th>Client secret</th><td><label><input type="checkbox" name="confidential" value="1"> issue a client secret</label><br><small>For apps that run on a server and ask for a client ID and secret, such as Microsoft Copilot Studio (Manual). Shown once.</small></td></tr>'
             . '</table><p><button type="submit">Create client</button></p>'
         );
     }

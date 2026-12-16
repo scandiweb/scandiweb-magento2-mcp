@@ -41,10 +41,15 @@ class Token implements HttpPostActionInterface, CsrfAwareActionInterface
         if (!$this->config->isServerEnabled()) {
             return $this->error('invalid_request', 'The AI connector is disabled.', 404);
         }
-        $client = $this->clients->get($this->param('client_id'));
+        [$basicId, $basicSecret] = $this->basicCredentials();
+        $client = $this->clients->get($basicId ?? $this->param('client_id'));
         $clientId = $client['client_id'] ?? '';
         if ($client === null || $client['revoked'] === 1) {
             return $this->error('invalid_client', 'Unknown or revoked client.', 401);
+        }
+        // Confidential clients (Copilot Studio and other server-side apps) prove themselves with their secret as well as PKCE.
+        if ($client['confidential'] && !$this->clients->verifySecret($client, $basicSecret ?? $this->param('client_secret'))) {
+            return $this->error('invalid_client', 'Client authentication failed.', 401);
         }
 
         return match ($this->param('grant_type')) {
@@ -76,6 +81,25 @@ class Token implements HttpPostActionInterface, CsrfAwareActionInterface
         return $issued === null
             ? $this->error('invalid_grant', 'The refresh token is invalid, expired or already used.')
             : $this->ok($issued);
+    }
+
+    /**
+     * client_secret_basic: "Basic base64(urlencode(id):urlencode(secret))".
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function basicCredentials(): array
+    {
+        $header = (string)$this->request->getHeader('Authorization');
+        if (stripos($header, 'Basic ') !== 0) {
+            return [null, null];
+        }
+        $decoded = base64_decode(substr($header, 6), true);
+        if ($decoded === false || !str_contains($decoded, ':')) {
+            return [null, null];
+        }
+        [$id, $secret] = explode(':', $decoded, 2);
+        return [urldecode($id), urldecode($secret)];
     }
 
     private function param(string $key): string

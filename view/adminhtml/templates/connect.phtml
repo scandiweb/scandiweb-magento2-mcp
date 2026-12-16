@@ -88,6 +88,19 @@ $copy = static function (string $text) use ($escaper): string {
             <?php endif ?>
         </div>
         <div class="smcp-card">
+            <h3>Microsoft Copilot</h3>
+            <ol>
+                <li><?= $escaper->escapeHtml(__('In Copilot Studio: open your agent → Tools → Add a tool → New tool → Model Context Protocol.')) ?></li>
+                <li><?= $escaper->escapeHtml(__('Server URL: paste the MCP address.')) ?></li>
+                <?php if ($block->dcr()): ?>
+                    <li><?= $escaper->escapeHtml(__('Authentication: OAuth 2.0 → Dynamic discovery. Copilot registers itself.')) ?></li>
+                <?php else: ?>
+                    <li><?= $escaper->escapeHtml(__('Authentication: OAuth 2.0 → Manual, with a client ID and secret from AI clients and tokens ("issue a client secret").')) ?></li>
+                <?php endif ?>
+                <li><?= $escaper->escapeHtml(__('Create, then connect: log in to this admin and click Allow.')) ?></li>
+            </ol>
+        </div>
+        <div class="smcp-card">
             <h3>Claude Code</h3>
             <ol>
                 <?php if (!$block->hasClient('claude-code')): ?>

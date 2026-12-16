@@ -40,6 +40,11 @@ class Urls
         return $this->getIssuer() . '/scandiweb_mcp/oauth/token';
     }
 
+    public function getRegistrationEndpoint(): string
+    {
+        return $this->getIssuer() . '/scandiweb_mcp/oauth/register';
+    }
+
     public function getProtectedResourceMetadataUrl(): string
     {
         return $this->getIssuer() . '/.well-known/oauth-protected-resource';

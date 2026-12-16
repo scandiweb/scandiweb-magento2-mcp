@@ -94,6 +94,11 @@
                     <comment>Lets Claude / ChatGPT connect with their default sign-in, without registering a client first. Every connection still needs an admin login and the consent screen. On by default for the hosts below; switch off if only registered clients may connect (consent-phishing links get harder).</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
+                <field id="dcr_enabled" translate="label comment" type="select" sortOrder="15" showInDefault="1">
+                    <label>Allow AI apps to register themselves (DCR)</label>
+                    <comment>Lets Microsoft Copilot Studio and other apps set themselves up from the MCP address alone. Every connection still needs an admin login and the consent screen; self-registered clients are listed under AI clients and tokens and can be revoked. Max 10 registrations per hour per address.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
                 <field id="cimd_hosts" translate="label comment" type="textarea" sortOrder="16" showInDefault="1">
                     <label>CIMD client hosts allowed</label>
                     <comment>One host per line. The client's metadata document is fetched only from these hosts, over https.</comment>

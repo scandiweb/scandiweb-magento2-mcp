@@ -44,6 +44,11 @@ class Config
         return array_values(array_filter(array_map(fn($h) => strtolower(trim($h)), preg_split('/[\s,]+/', $raw) ?: [])));
     }
 
+    public function isDcrEnabled(): bool
+    {
+        return $this->scopeConfig->isSetFlag(self::PREFIX . 'security/dcr_enabled');
+    }
+
     public function isTelemetryEnabled(): bool
     {
         return $this->scopeConfig->isSetFlag(self::PREFIX . 'telemetry/enabled');
