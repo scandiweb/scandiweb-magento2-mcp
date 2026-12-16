@@ -18,4 +18,7 @@
     <type name="Magento\Backend\Model\Url">
         <plugin name="scandiweb_mcp_resume_consent" type="Scandiweb\Mcp\Plugin\Backend\ResumeConsentAfterLogin"/>
     </type>
+    <type name="Magento\Backend\Model\Menu\Builder">
+        <plugin name="scandiweb_mcp_merge_scandiweb_menu" type="Scandiweb\Mcp\Plugin\Backend\MergeScandiwebMenu"/>
+    </type>
 </config>

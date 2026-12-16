@@ -30,7 +30,7 @@ Everything needed is on after install. In **Stores → Configuration → Service
 - **Security → Allow AI clients that sign in with a metadata URL**: Yes by default, so Claude and ChatGPT connect without step 4.
 - **Security → Allow AI apps to register themselves (DCR)**: Yes by default, so Microsoft Copilot Studio sets itself up from the MCP address.
 
-The easiest way through all of this is **AI Connector → Connect AI** in the admin menu: it checks the setup, shows the MCP address and the steps for each AI app.
+The easiest way through all of this is **Scandiweb → Scandiweb AI Connector for Magento → Connect AI** in the admin menu: it checks the setup, shows the MCP address and the steps for each AI app.
 
 ## 3. Give your admin role access
 
@@ -47,7 +47,7 @@ The AI can only do what the role can already do in Magento. For example, it sees
 
 ## 4. Register Claude as a client (only if metadata-URL sign-in is off)
 
-**System → Other Settings → AI clients and tokens → Add a client:**
+**Scandiweb → Scandiweb AI Connector for Magento → AI clients and tokens → Add a client:**
 
 - **Name:** `Claude`
 - **Redirect URIs:** `https://claude.ai/api/mcp/auth_callback`
@@ -82,7 +82,7 @@ Done. Ask Claude, for example: *"Give me today's store summary"* or *"Which orde
 
 ## Approving changes
 
-When the AI proposes a change (a price, a category text, an order action), nothing happens yet. Open **System → Other Settings → AI proposed changes**, check the before and after, and click **Approve and apply** or **Reject**. Every approved change shows a **Revert** button, except a few one-way actions such as deleting a product or creating an invoice.
+When the AI proposes a change (a price, a category text, an order action), nothing happens yet. Open **Scandiweb → Scandiweb AI Connector for Magento → AI proposed changes**, check the before and after, and click **Approve and apply** or **Reject**. Every approved change shows a **Revert** button, except a few one-way actions such as deleting a product or creating an invoice.
 
 ## If something does not work
 
@@ -92,6 +92,6 @@ When the AI proposes a change (a price, a category text, an order action), nothi
 | "Your admin role is not allowed to use the AI connector" | Step 3: tick **Use the AI connector** |
 | The AI says a tool is "not supported in this store" | The tool needs a module your store does not have (for example Hyvä CMS or Snowdog Menu). The message names it |
 | The AI cannot change anything | Step 2: **Let the AI propose store changes = Yes**, and in step 4 tick *write* for the client |
-| Disconnect someone | **System → Other Settings → AI clients and tokens → Active connections → Revoke** |
+| Disconnect someone | **Scandiweb → Scandiweb AI Connector for Magento → AI clients and tokens → Active connections → Revoke** |
 
 Other settings (approval in chat, REST bridge, usage reporting, throttle, audit log) are in the same configuration section and are explained in the [README](../README.md).

@@ -1,2 +1,2 @@
-/* Icon for the "AI Connector" item in the admin sidebar (Magento admin icon font). */
-.admin__menu .item-top > a:before { content: '\e63a'; }
+/* Icon for our own "Scandiweb" sidebar item (used when scandiweb/module-core, which brings the logo, is not installed). */
+.admin__menu li.item-scandiweb > a:before { content: '\e63a'; }
