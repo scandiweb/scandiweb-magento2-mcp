@@ -46,7 +46,7 @@ bin/magento setup:di:compile                    # production mode
 bin/magento cache:flush
 ```
 
-After install the module is **off**, writes are **off** and the rate limit is **on**.
+After install the connector is **on**, proposals are **on** (every change waits for approval in the admin), sign-in with a metadata URL (CIMD) is **on** for Claude and ChatGPT, usage reporting is **on**, and the rate limit is **on**. Approving in chat and the REST bridge are **off**. Nobody connects without an admin login, the *Use the AI connector* role permission and clicking **Allow**.
 
 ### From the private GitHub repository
 
@@ -108,7 +108,7 @@ Claude connects from Anthropic's cloud, so the store needs a public HTTPS addres
    bin/magento scandiweb:mcp:client:revoke <client_id>
    ```
 
-   Optional: **CIMD** (Security → *Allow AI clients that sign in with a metadata URL*) lets Claude or ChatGPT use their default sign-in without a registered client. It is off by default, because it makes consent-phishing links easier. Client documents are fetched only from the allowed hosts, over https.
+   Optional: **CIMD** (Security → *Allow AI clients that sign in with a metadata URL*) lets Claude or ChatGPT use their default sign-in without a registered client. It is on by default; switch it off if only registered clients may connect, which makes consent-phishing links harder. Client documents are fetched only from the allowed hosts, over https.
 4. **Connect from the AI client.**
    - Use the MCP URL `https://<store>/rest/V1/mcp`.
    - In Claude: *Customize → Connectors → Add custom connector* → URL → *Sign-in method: OAuth → Your own OAuth client* → client ID. On Team/Enterprise only an Owner can add a custom connector.
@@ -163,7 +163,7 @@ Tool annotations (`readOnlyHint`, `destructiveHint`) are set. MCP clients use th
 
 ## Usage reporting (optional)
 
-*Usage reporting to scandiweb*, off by default. Every 15 minutes the store sends to the collector URL:
+*Usage reporting to scandiweb*, on by default; it sends nothing until a collector URL is set. A store without a key registers itself on its first report (it makes its own key and keeps it encrypted); *Send report now* in the same section tests it without shell access. Every 15 minutes the store sends to the collector URL:
 - counts of tool calls by tool, status and duration;
 - error types;
 - *not supported yet* requests;

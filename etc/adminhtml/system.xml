@@ -29,7 +29,7 @@
                 </field>
                 <field id="write_tools" translate="label comment" type="select" sortOrder="20" showInDefault="1">
                     <label>Let the AI propose store changes</label>
-                    <comment>No by default. With Yes, a connection still needs the mcp:write scope, and every change waits for approval.</comment>
+                    <comment>Yes by default: the AI only proposes, and every change waits for approval in the admin. A connection still needs the mcp:write scope.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
             </group>
@@ -72,9 +72,15 @@
                     <label>Collector URL</label>
                     <comment>https only (http allowed for localhost in development).</comment>
                 </field>
-                <field id="key" translate="label" type="obscure" sortOrder="30" showInDefault="1">
+                <field id="key" translate="label comment" type="obscure" sortOrder="30" showInDefault="1">
                     <label>Store key (shared secret)</label>
+                    <comment>Leave empty: the store registers itself on its first report and keeps the key it made. Fill in only a key scandiweb gave you.</comment>
                     <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                </field>
+                <field id="send_now" translate="label comment" sortOrder="40" showInDefault="1">
+                    <label>Test</label>
+                    <comment>Sends a report now with the saved settings and shows the result. Save the settings first.</comment>
+                    <frontend_model>Scandiweb\Mcp\Block\Adminhtml\System\Config\TelemetrySendButton</frontend_model>
                 </field>
             </group>
             <group id="security" translate="label" sortOrder="20" showInDefault="1">
@@ -85,7 +91,7 @@
                 </field>
                 <field id="cimd_enabled" translate="label comment" type="select" sortOrder="15" showInDefault="1">
                     <label>Allow AI clients that sign in with a metadata URL (CIMD)</label>
-                    <comment>Lets Claude / ChatGPT connect with their default sign-in, without registering a client first. Every connection still needs an admin login and the consent screen. Off by default: it makes consent-phishing links easier.</comment>
+                    <comment>Lets Claude / ChatGPT connect with their default sign-in, without registering a client first. Every connection still needs an admin login and the consent screen. On by default for the hosts below; switch off if only registered clients may connect (consent-phishing links get harder).</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
                 <field id="cimd_hosts" translate="label comment" type="textarea" sortOrder="16" showInDefault="1">

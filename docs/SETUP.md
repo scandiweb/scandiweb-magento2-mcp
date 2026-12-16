@@ -19,16 +19,15 @@ bin/magento setup:di:compile        # production mode only
 bin/magento cache:flush
 ```
 
-When it is installed, the connector is **off** and the AI **cannot change anything** until you switch it on.
+When it is installed, the connector is **on**. The AI can propose changes, but **nothing changes** until a person approves it in the admin. Nobody connects without an admin login, the *Use the AI connector* permission and clicking **Allow**.
 
-## 2. Switch it on
+## 2. Check the settings (optional)
 
-In the admin, go to **Stores → Configuration → Services → Scandiweb AI Connector for Magento**.
+Everything needed is on after install. In **Stores → Configuration → Services → Scandiweb AI Connector for Magento** you can change it:
 
-- **Connector endpoint → Accept AI connections = Yes**
-- Optional: **Let the AI propose store changes = Yes**. The AI then proposes changes, and a person approves each one in the admin before it is applied. Leave it on **No** for read-only access.
-
-Save.
+- **Connector endpoint → Accept AI connections**: Yes by default. No switches the connector off.
+- **Let the AI propose store changes**: Yes by default. Every change waits for a person to approve it in the admin. No gives read-only access.
+- **Security → Allow AI clients that sign in with a metadata URL**: Yes by default, so Claude and ChatGPT connect without step 4.
 
 ## 3. Give your admin role access
 
@@ -43,7 +42,7 @@ Save.
 
 The AI can only do what the role can already do in Magento. For example, it sees orders only if the role has *Sales → Orders*.
 
-## 4. Register Claude as a client
+## 4. Register Claude as a client (only if metadata-URL sign-in is off)
 
 **System → Other Settings → AI clients and tokens → Add a client:**
 
@@ -62,8 +61,8 @@ bin/magento scandiweb:mcp:client:create --name=Claude --redirect-uri=https://cla
 ## 5. Connect from Claude
 
 1. In Claude: **Customize → Connectors → Add custom connector**. On Team and Enterprise plans only an Owner can do this.
-2. **URL:** the MCP address from step 4.
-3. **Sign-in:** OAuth, *your own OAuth client*. Paste the **Client ID**.
+2. **URL:** `https://your-store.com/rest/V1/mcp`.
+3. **Sign-in:** leave Claude's default. Only if you registered a client in step 4: OAuth, *your own OAuth client*, and paste the **Client ID**.
 4. Claude opens your Magento admin login. Log in, check that the page names the AI service you expect, and click **Allow**.
 
 Done. Ask Claude, for example: *"Give me today's store summary"* or *"Which orders need attention?"*
