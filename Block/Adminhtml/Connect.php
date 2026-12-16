@@ -35,6 +35,21 @@ class Connect extends Template
         return $this->urls->getResource();
     }
 
+    public function claudeInstallUrl(bool $forOrganisation = false): string
+    {
+        return Presets::claudeInstallUrl($this->mcpUrl(), 'Magento ' . $this->host(), $forOrganisation);
+    }
+
+    public function vscodeInstallUrl(): string
+    {
+        return Presets::vscodeInstallUrl($this->mcpUrl(), $this->host());
+    }
+
+    private function host(): string
+    {
+        return (string)parse_url($this->mcpUrl(), PHP_URL_HOST);
+    }
+
     public function claudeCodeCommand(): string
     {
         return Presets::claudeCodeCommand($this->mcpUrl(), (string)parse_url($this->mcpUrl(), PHP_URL_HOST));

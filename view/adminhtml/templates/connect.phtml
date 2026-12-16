@@ -17,11 +17,12 @@ $copy = static function (string $text, string $class = '') use ($escaper): strin
 };
 $apps = [
     'claude' => ['Claude', '#d97757', [
-        __('Customize → Connectors → Add custom connector.'),
-        __('Paste the MCP address.'),
-        $block->cimd() ? __('Leave the sign-in settings empty.') : __('Advanced settings → OAuth Client ID: claude'),
-        __('Connect, log in to this admin, click Allow.'),
-    ], __('On Team and Enterprise plans only an Owner can add a connector.')],
+        __('Click the button and confirm in Claude.'),
+        $block->cimd() ? __('Click Connect, log in to this admin, click Allow.') : __('Advanced settings → OAuth Client ID: claude, then Connect, log in, Allow.'),
+    ], __('On Team and Enterprise plans only an Owner can add a connector; the Owner link adds it for the whole organisation.'), [
+        [__('Connect to Claude'), $block->claudeInstallUrl(), true],
+        [__('For the whole organisation (Owners)'), $block->claudeInstallUrl(true), false],
+    ]],
     'chatgpt' => ['ChatGPT', '#10a37f', [
         __('On the web: Settings → Apps → Developer mode.'),
         __('Add new app, paste the MCP address.'),
@@ -34,6 +35,12 @@ $apps = [
         $block->dcr() ? __('OAuth 2.0 → Dynamic discovery.') : __('OAuth 2.0 → Manual, with a client that has a secret.'),
         __('Connect, log in to this admin, click Allow.'),
     ], ''],
+    'vscode' => ['GitHub Copilot in VS Code', '#6e40c9', [
+        __('Click the button; VS Code asks you to install the server.'),
+        __('Start it, log in to this admin, click Allow.'),
+    ], '', [
+        [__('Add to VS Code'), $block->vscodeInstallUrl(), true],
+    ]],
 ];
 ?>
 <style>
@@ -57,6 +64,9 @@ $apps = [
     .smcp-card li { margin-bottom: .6rem; line-height: 1.4; }
     .smcp-card small { display: block; margin-top: 1rem; color: #777; }
     .smcp-wide { grid-column: 1 / -1; }
+    .smcp-btn { display: block; margin: 0 0 .8rem; padding: .9rem 1rem; text-align: center; border-radius: 4px; border: 1px solid var(--c); color: var(--c); font-weight: 600; text-decoration: none; }
+    .smcp-btn.primary { background: var(--c); color: #fff; font-size: 1.5rem; }
+    .smcp-btn:hover { text-decoration: none; filter: brightness(.95); }
     .smcp-note { margin: 1.6rem 0 0; color: #555; }
     .smcp-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.2rem; }
     .smcp-links a { display: block; padding: 1.2rem 1.4rem; border: 1px solid #e3e3e3; border-radius: 6px; background: #fafafa; color: #303030; text-decoration: none; }
@@ -82,9 +92,12 @@ $apps = [
 
     <div class="smcp-step"><b>2</b><?= $e(__('Add it to your AI app')) ?></div>
     <div class="smcp-cards">
-        <?php foreach ($apps as [$name, $color, $steps, $hint]): ?>
+        <?php foreach ($apps as $app): [$name, $color, $steps, $hint] = $app; $buttons = $app[4] ?? []; ?>
             <div class="smcp-card" style="--c: <?= $escaper->escapeHtmlAttr($color) ?>">
                 <h3><?= $e($name) ?></h3>
+                <?php foreach ($buttons as [$label, $href, $primary]): ?>
+                    <a class="smcp-btn <?= $primary ? 'primary' : '' ?>" href="<?= $escaper->escapeUrl($href) ?>" target="_blank" rel="noopener"><?= $e($label) ?></a>
+                <?php endforeach ?>
                 <ol><?php foreach ($steps as $s): ?><li><?= $e($s) ?></li><?php endforeach ?></ol>
                 <?php if ($hint !== ''): ?><small><?= $e($hint) ?></small><?php endif ?>
             </div>
