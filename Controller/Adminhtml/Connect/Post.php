@@ -11,19 +11,15 @@ namespace Scandiweb\Mcp\Controller\Adminhtml\Connect;
 
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
-use Magento\Backend\Model\Auth\Session as AuthSession;
 use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\App\Cache\TypeListInterface;
 use Magento\Framework\App\Config\ReinitableConfigInterface;
 use Magento\Framework\App\Config\Storage\WriterInterface;
 use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Exception\LocalizedException;
-use Scandiweb\Mcp\Model\Config;
-use Scandiweb\Mcp\Model\Connect\Presets;
-use Scandiweb\Mcp\Model\OAuth\ClientBook;
 
 /**
- * One-click steps from the Connect AI page. Each step checks its own permission, not only the page's.
+ * "Switch on" from the Connect AI page, for a connector an admin switched off on purpose (so it is never re-enabled just by opening the page).
  */
 class Post extends Action implements HttpPostActionInterface
 {
@@ -31,12 +27,9 @@ class Post extends Action implements HttpPostActionInterface
 
     public function __construct(
         Context $context,
-        private readonly ClientBook $clients,
-        private readonly Config $config,
         private readonly WriterInterface $writer,
         private readonly ReinitableConfigInterface $reinitableConfig,
-        private readonly TypeListInterface $cacheTypes,
-        private readonly AuthSession $authSession
+        private readonly TypeListInterface $cacheTypes
     ) {
         parent::__construct($context);
     }
@@ -51,15 +44,6 @@ class Post extends Action implements HttpPostActionInterface
                 $this->cacheTypes->cleanType('config');
                 $this->reinitableConfig->reinit();
                 $this->messageManager->addSuccessMessage(__('The connector is on.'));
-            } elseif ($preset = Presets::get($do)) {
-                $this->require('Scandiweb_Mcp::clients');
-                if ($this->clients->get($do) === null) {
-                    $scopes = $this->config->isWritingAllowed() ? ['mcp:read', 'mcp:write'] : ['mcp:read'];
-                    $this->clients->create($preset['name'], $preset['redirect_uris'], $scopes, $this->adminId(), $do);
-                    $this->messageManager->addSuccessMessage(__('Client "%1" is ready.', $do));
-                } else {
-                    $this->messageManager->addNoticeMessage(__('Client "%1" already exists; nothing changed.', $do));
-                }
             }
         } catch (LocalizedException $e) {
             $this->messageManager->addErrorMessage($e->getMessage());
@@ -74,9 +58,4 @@ class Post extends Action implements HttpPostActionInterface
         }
     }
 
-    private function adminId(): ?int
-    {
-        $id = $this->authSession->getUser()?->getId();
-        return $id === null ? null : (int)$id;
-    }
 }

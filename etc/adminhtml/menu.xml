@@ -17,17 +17,8 @@
         <add id="Scandiweb_Mcp::connect_menu" title="Connect AI" translate="title" module="Scandiweb_Mcp"
              sortOrder="10" parent="Scandiweb_Mcp::top" action="scandiweb_mcp/connect/index"
              resource="Scandiweb_Mcp::use"/>
-        <add id="Scandiweb_Mcp::changes_menu" title="AI proposed changes" translate="title" module="Scandiweb_Mcp"
-             sortOrder="20" parent="Scandiweb_Mcp::top" action="scandiweb_mcp/change/index"
-             resource="Scandiweb_Mcp::changes"/>
-        <add id="Scandiweb_Mcp::clients_menu" title="AI clients and tokens" translate="title" module="Scandiweb_Mcp"
-             sortOrder="30" parent="Scandiweb_Mcp::top" action="scandiweb_mcp/client/index"
-             resource="Scandiweb_Mcp::clients"/>
-        <add id="Scandiweb_Mcp::capability_menu" title="AI requests not supported yet" translate="title" module="Scandiweb_Mcp"
-             sortOrder="40" parent="Scandiweb_Mcp::top" action="scandiweb_mcp/capability/index"
-             resource="Scandiweb_Mcp::call_log"/>
-        <add id="Scandiweb_Mcp::settings_menu" title="Settings" translate="title" module="Scandiweb_Mcp"
-             sortOrder="50" parent="Scandiweb_Mcp::top" action="adminhtml/system_config/edit/section/scandiweb_mcp"
+        <add id="Scandiweb_Mcp::settings_menu" title="Configuration" translate="title" module="Scandiweb_Mcp"
+             sortOrder="20" parent="Scandiweb_Mcp::top" action="adminhtml/system_config/edit/section/scandiweb_mcp"
              resource="Scandiweb_Mcp::connector_settings"/>
     </menu>
 </config>

@@ -95,7 +95,7 @@ Claude connects from Anthropic's cloud, so the store needs a public HTTPS addres
    Each tool also needs the normal Magento permission for its area, e.g. *Catalog → Products* or *Sales → Orders → View*.
 
    **Adobe Commerce role scopes:** roles limited to some websites work: they see and change only their own websites and store views. Tools that cannot be limited (store health, REST bridge, Hyvä CMS, Snowdog menus) are hidden for them with the reason.
-3. **Register the AI client** (Scandiweb → Scandiweb AI Connector for Magento → **AI clients and tokens**):
+3. **Register the AI client** (Scandiweb → Scandiweb AI Connector for Magento → Connect AI → **Connections and clients**):
    - Claude: redirect URI `https://claude.ai/api/mcp/auth_callback`
    - Claude Code: `http://localhost:<port>/callback`, used with `claude mcp add --transport http --client-id <id> --callback-port <port> …`
 
@@ -147,7 +147,7 @@ Tool annotations (`readOnlyHint`, `destructiveHint`) are set. MCP clients use th
 ## Changes and approval
 
 - **A proposal stores the exact before/after.** Nothing changes until approval.
-- **Approve in admin:** Scandiweb → Scandiweb AI Connector for Magento → **AI proposed changes**, or the review link the AI shows. The page has Approve / Reject, and **Revert** for applied changes.
+- **Approve in admin:** Scandiweb → Scandiweb AI Connector for Magento → Connect AI → **AI proposed changes**, or the review link the AI shows. The page has Approve / Reject, and **Revert** for applied changes.
 - **Approve in chat:** Configuration → *Approving AI changes* → *Allow approving in chat*.
   - Only the admin who proposed the change can approve it, through the same connection.
   - It relies on the AI client asking the person before it runs `change_apply`; the server cannot prove a human clicked.
