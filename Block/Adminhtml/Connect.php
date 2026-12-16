@@ -67,6 +67,9 @@ class Connect extends Template
             'https' => $https
                 ? ['ok' => true, 'text' => (string)__('The store is on https, so AI apps on the internet can reach it.')]
                 : ['ok' => false, 'text' => (string)__('The store is not on https. Claude and ChatGPT connect only to a public https address.')],
+            'bridge' => $this->config->isApiBridgeEnabled() && $this->config->getApiBridgeAllowedRoutes()
+                ? ['ok' => true, 'text' => (string)__('The REST bridge is on: the AI can use any Magento API route your role allows.')]
+                : ['ok' => false, 'text' => (string)__('The REST bridge is off: the AI can use only its built-in tools.'), 'fix' => 'bridge'],
             'write' => $this->config->isWritingAllowed()
                 ? ['ok' => true, 'text' => (string)__('The AI may propose changes; each one waits for approval in AI proposed changes.')]
                 : ['ok' => true, 'text' => (string)__('Read-only: the AI cannot propose changes (Settings → Let the AI propose store changes).')],

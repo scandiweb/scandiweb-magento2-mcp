@@ -44,6 +44,13 @@ class Post extends Action implements HttpPostActionInterface
                 $this->cacheTypes->cleanType('config');
                 $this->reinitableConfig->reinit();
                 $this->messageManager->addSuccessMessage(__('The connector is on.'));
+            } elseif ($do === 'bridge') {
+                $this->require('Scandiweb_Mcp::connector_settings');
+                $this->writer->save('scandiweb_mcp/api_bridge/enabled', '1');
+                $this->writer->save('scandiweb_mcp/api_bridge/allowed_routes', '* *');
+                $this->cacheTypes->cleanType('config');
+                $this->reinitableConfig->reinit();
+                $this->messageManager->addSuccessMessage(__('The REST bridge is on for every route your role allows; changes through it are proposals that wait for approval.'));
             }
         } catch (LocalizedException $e) {
             $this->messageManager->addErrorMessage($e->getMessage());
