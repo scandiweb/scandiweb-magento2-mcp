@@ -27,6 +27,7 @@ use Scandiweb\Mcp\Model\Config;
 
 class ProductTargetCheckTest extends TestCase
 {
+    private ?\Scandiweb\Mcp\Model\Catalog\ProductIndex $productIndex = null;
     private ProductRepositoryInterface $repository;
     private Action $action;
     private ProductResource $resource;
@@ -72,7 +73,8 @@ class ProductTargetCheckTest extends TestCase
             $this->resource,
             $config,
             $scope,
-            $this->pageCache
+            $this->pageCache,
+            $this->productIndex ??= $this->createMock(\Scandiweb\Mcp\Model\Catalog\ProductIndex::class)
         );
     }
 
@@ -236,6 +238,33 @@ class ProductTargetCheckTest extends TestCase
         $target->apply('A', 2, ['name' => 'A UK']);
         $this->assertSame([[[5], ['name' => 'A UK'], 2]], $this->updates);
         $this->assertSame([[5]], $this->cleaned);
+    }
+
+    public function testSavedProductsAreReindexedSoStockAndPriceShowAtOnce(): void
+    {
+        $this->productIndex = $this->createMock(\Scandiweb\Mcp\Model\Catalog\ProductIndex::class);
+        $this->productIndex->expects($this->once())->method('refresh')->with([5]);
+        $this->target()->apply('A', null, ['enabled' => true]);
+    }
+
+    public function testVisibilityByNameIsWrittenAsMagentoId(): void
+    {
+        $target = $this->target();
+        $this->assertSame('catalog', $target->validateValue('visibility', 'catalog'));
+        $target->apply('A', null, ['visibility' => 'catalog']);
+        $this->assertSame([[[5], ['visibility' => 2], 0]], $this->updates);
+        $this->expectException(LocalizedException::class);
+        $target->validateValue('visibility', 'everywhere');
+    }
+
+    public function testPriceCannotBeRemovedButSpecialPriceCan(): void
+    {
+        $target = $this->target();
+        $this->assertNull($target->validateValue('special_price', null));
+        $target->apply('A', null, ['special_price' => null]);
+        $this->assertSame([[[5], ['special_price' => null], 0]], $this->updates);
+        $this->expectException(LocalizedException::class);
+        $target->validateValue('price', null);
     }
 
     public function testBulkRowsWithUrlKeyGoThroughApply(): void

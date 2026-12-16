@@ -64,11 +64,12 @@ abstract class AbstractProposeTool implements ConnectorToolInterface
         $properties = [];
         foreach ($fields as $field => $kind) {
             $properties[$field] = match ($kind) {
-                'price' => ['type' => 'number', 'minimum' => 0],
+                'price' => ['type' => ['number', 'null'], 'minimum' => 0, 'description' => 'null removes the value (e.g. a special price)'],
+                'visibility' => ['type' => 'string', 'enum' => ['not_visible', 'catalog', 'search', 'catalog_search']],
                 'bool' => ['type' => 'boolean'],
                 'number' => ['type' => 'number'],
                 'option' => ['type' => 'string', 'maxLength' => 255, 'description' => 'Dropdown: option label or option id'],
-                'date' => ['type' => 'string', 'maxLength' => 10, 'format' => 'date', 'description' => 'YYYY-MM-DD'],
+                'date' => ['type' => ['string', 'null'], 'maxLength' => 10, 'format' => 'date', 'description' => 'YYYY-MM-DD; null removes it'],
                 'html' => ['type' => 'string', 'maxLength' => 65000, 'description' => 'HTML'],
                 default => ['type' => 'string', 'maxLength' => 65000],
             };

@@ -17,6 +17,8 @@ use Scandiweb\Mcp\Model\Acl\AdminScope;
 use Scandiweb\Mcp\Model\Acl\ChangeScope;
 use Scandiweb\Mcp\Model\Acl\RoleScope;
 use Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber;
+use Scandiweb\Mcp\Model\Catalog\SingleStoreView;
+use Scandiweb\Mcp\Model\Change\Target\CategoryRowTarget;
 use Scandiweb\Mcp\Model\Clock;
 use Scandiweb\Mcp\Model\Telemetry\Policy;
 use Scandiweb\Mcp\Model\Tool\PiiMasker;
@@ -43,7 +45,8 @@ class ChangeService
         private readonly Policy $policy,
         private readonly AdminScope $adminScope,
         private readonly ChangeScope $changeScope,
-        private readonly SensitiveDataScrubber $scrubber
+        private readonly SensitiveDataScrubber $scrubber,
+        private readonly SingleStoreView $singleStoreView
     ) {
     }
 
@@ -57,9 +60,13 @@ class ChangeService
         if ($unknown = array_diff(array_keys($changes), array_keys($fields))) {
             throw new LocalizedException(__('These fields cannot be changed: %1. Allowed: %2.', implode(', ', $unknown), implode(', ', array_keys($fields))));
         }
+        [$storeId, $storeNote] = $this->singleStoreView->resolve($storeId);
         $this->assertScope($target, $this->adminScope->forAdmin((int)$identity['admin_user_id']), $ref, $storeId, $changes);
         $current = $target->load($ref, $storeId);
         [$before, $after, $warnings] = $this->diffRow($target, $fields, $current['values'], $changes, $ref, $storeId);
+        if ($storeNote) {
+            array_unshift($warnings, $storeNote);
+        }
         if (!$after) {
             throw new LocalizedException(__('Nothing would change: the values are already like that.'));
         }
@@ -126,6 +133,16 @@ class ChangeService
         }
         $rowTarget = $target->getRowTarget();
         $fields = $rowTarget->getFields();
+        [$storeId, $storeNote] = $this->singleStoreView->resolve($storeId);
+        if ($rowTarget instanceof CategoryRowTarget) {
+            foreach ($rows as $i => $row) {
+                [$categoryId, $rowStore] = CategoryRowTarget::parse((string)$row['ref']);
+                if ($this->singleStoreView->applies($rowStore)) {
+                    $rows[$i]['ref'] = CategoryRowTarget::ref($categoryId, 0);
+                    $storeNote ??= SingleStoreView::warning($rowStore);
+                }
+            }
+        }
         $scope = $this->adminScope->forAdmin((int)$identity['admin_user_id']);
         $seen = [];
         $errors = [];
@@ -185,6 +202,9 @@ class ChangeService
             'expires_at' => $this->clock->now() + self::TTL,
         ]);
         $result = $this->present($this->repository->get($uuid));
+        if ($storeNote) {
+            array_unshift($warnings, $storeNote);
+        }
         if ($unchanged) {
             $result['skipped_unchanged'] = ['count' => count($unchanged), 'refs' => array_slice($unchanged, 0, 50)];
         }

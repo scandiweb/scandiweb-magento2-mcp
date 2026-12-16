@@ -82,7 +82,7 @@ class BatchChangeTest extends TestCase
         $clock->method('now')->willReturn(1_800_000_000);
         return new ChangeService($this->repo, new TargetPool([new BatchTarget($this->rows, 'bulk')]), $auth, $url, $clock,
             $this->createMock(LoggerInterface::class), $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class),
-            $this->allScope(), $this->createMock(\Scandiweb\Mcp\Model\Acl\ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber());
+            $this->allScope(), $this->createMock(\Scandiweb\Mcp\Model\Acl\ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber(), $this->singleStore ?? new \Scandiweb\Mcp\Model\Catalog\SingleStoreView($this->createMock(\Magento\Store\Model\StoreManagerInterface::class)));
     }
 
     private function propose(array $rows): array

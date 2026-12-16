@@ -24,7 +24,7 @@ class CmsPageUpdate extends AbstractProposeTool implements RoleScopedToolInterfa
 
     public function aiGuidance(): string
     {
-        return 'Proposes a change to one CMS page (title, content, active flag, heading, meta). Nothing is changed until a human approves it.';
+        return 'Proposes a change to one CMS page (title, URL key = identifier, content, active flag, heading, meta). Nothing is changed until a human approves it.';
     }
 
     protected function targetType(): string

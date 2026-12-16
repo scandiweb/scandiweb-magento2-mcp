@@ -68,6 +68,19 @@ class FakeRepo extends ChangeRepository
 
 class ChangeServiceTest extends TestCase
 {
+    private ?\Scandiweb\Mcp\Model\Catalog\SingleStoreView $singleStore = null;
+
+    public function testOneStoreViewProposesForAllStoreViewsAndSaysSo(): void
+    {
+        $sm = $this->createMock(\Magento\Store\Model\StoreManagerInterface::class);
+        $sm->method('hasSingleStore')->willReturn(true);
+        $this->singleStore = new \Scandiweb\Mcp\Model\Catalog\SingleStoreView($sm);
+        $result = $this->propose(['price' => '12.5']);
+        $this->assertNull($result['target']['store_id']);
+        $this->assertNull(end($this->repo->rows)['store_id'], 'stored as All Store Views, which is what Magento saves');
+        $this->assertStringContainsString('only one store view', $result['warnings'][0]);
+    }
+
     private static function ukOnly(): RoleScope
     {
         return RoleScope::limited([2], [], [2 => ['website_id' => 2, 'group_id' => 2], 3 => ['website_id' => 3, 'group_id' => 3]],
@@ -171,7 +184,7 @@ class ChangeServiceTest extends TestCase
             $scope->assert($scope->hasStore((int)$storeId));
         });
         return new ChangeService($this->repo, new TargetPool([$this->target, $this->config ??= new FakeConfig()]), $auth, $url, $clock, $this->createMock(LoggerInterface::class),
-            $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class), $adminScope, $changeScope, new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber());
+            $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class), $adminScope, $changeScope, new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber(), $this->singleStore ?? new \Scandiweb\Mcp\Model\Catalog\SingleStoreView($this->createMock(\Magento\Store\Model\StoreManagerInterface::class)));
     }
 
     private function propose(array $changes = ['price' => '12.5']): array

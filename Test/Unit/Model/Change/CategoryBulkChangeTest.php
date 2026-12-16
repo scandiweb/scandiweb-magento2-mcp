@@ -33,6 +33,7 @@ use Scandiweb\Mcp\Model\Clock;
 
 class CategoryBulkChangeTest extends TestCase
 {
+    private ?\Scandiweb\Mcp\Model\Catalog\SingleStoreView $singleStore = null;
     private const PB = '<style>#html-body [data-pb-style=X1]{display:flex}</style><div data-content-type="row" data-element="main">'
         . '<div data-element="inner" data-pb-style="X1"><div data-content-type="text" data-element="main"><p>Hoodies</p></div></div></div>';
 
@@ -158,12 +159,24 @@ class CategoryBulkChangeTest extends TestCase
         $admin->method('forAdmin')->willReturn($role);
         return new ChangeService($this->repo, new TargetPool([new BatchTarget($this->rowTarget(), 'category_bulk', 'Category', 'categories')]),
             $auth, $url, $clock, $this->createMock(LoggerInterface::class), $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class),
-            $admin, $this->createMock(ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber());
+            $admin, $this->createMock(ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber(), $this->singleStore ?? new \Scandiweb\Mcp\Model\Catalog\SingleStoreView($this->createMock(\Magento\Store\Model\StoreManagerInterface::class)));
     }
 
     private function propose(array $rows, ?RoleScope $role = null): array
     {
         return $this->service($role ?? RoleScope::all())->proposeBatch(['admin_user_id' => 7, 'client_id' => 'c1'], 'catalog_category_bulk_update', 'category_bulk', null, $rows, 'seo');
+    }
+
+    public function testOneStoreViewRowsBecomeAllStoreViewsRows(): void
+    {
+        $sm = $this->createMock(\Magento\Store\Model\StoreManagerInterface::class);
+        $sm->method('hasSingleStore')->willReturn(true);
+        $this->singleStore = new \Scandiweb\Mcp\Model\Catalog\SingleStoreView($sm);
+        $r = $this->propose([['ref' => '10@1', 'changes' => ['meta_title' => 'Men clothing']]]);
+        $this->assertSame('10', end($this->repo->rows)['after_values']['rows'][0]['ref']);
+        $this->assertStringContainsString('only one store view', $r['warnings'][0]);
+        $this->service(RoleScope::all())->approve($r['change_id'], 1, 'admin');
+        $this->assertSame('Men clothing', $this->db[10][0]['meta_title']);
     }
 
     public function testRefsCarryTheStoreView(): void

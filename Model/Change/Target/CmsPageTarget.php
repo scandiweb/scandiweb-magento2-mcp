@@ -10,20 +10,66 @@ declare(strict_types=1);
 namespace Scandiweb\Mcp\Model\Change\Target;
 
 use Magento\Cms\Api\PageRepositoryInterface;
+use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
-use Scandiweb\Mcp\Model\Change\TargetInterface;
+use Scandiweb\Mcp\Model\Change\AdvisingTargetInterface;
+use Scandiweb\Mcp\Model\Change\CheckingTargetInterface;
+use Scandiweb\Mcp\Model\Change\ValidatingTargetInterface;
 
 /**
  * CMS pages have no per-store values (a page is assigned to store views), so store_id is ignored.
  * Layout XML and design fields are deliberately not changeable.
  */
-class CmsPageTarget implements TargetInterface
+class CmsPageTarget implements ValidatingTargetInterface, CheckingTargetInterface, AdvisingTargetInterface
 {
-    private const FIELDS = ['title' => 'string', 'content_heading' => 'text', 'content' => 'html', 'is_active' => 'bool', 'meta_title' => 'text', 'meta_keywords' => 'text', 'meta_description' => 'text'];
+    public const IDENTIFIER_PATTERN = '/^[a-z0-9][a-z0-9_\/-]+(\.[a-z0-9_-]+)?$/';
+    private const FIELDS = ['title' => 'string', 'identifier' => 'string', 'content_heading' => 'text', 'content' => 'html', 'is_active' => 'bool', 'meta_title' => 'text', 'meta_keywords' => 'text', 'meta_description' => 'text'];
 
-    public function __construct(private readonly PageRepositoryInterface $repository)
+    /** The page of the last load(): check() runs right after it in ChangeService::propose(). */
+    private int $loadedId = 0;
+
+    public function __construct(
+        private readonly PageRepositoryInterface $repository,
+        private readonly SearchCriteriaBuilder $searchCriteriaBuilder
+    ) {
+    }
+
+    public function validateValue(string $field, mixed $value): mixed
     {
+        if ($field !== 'identifier') {
+            return $value;
+        }
+        $value = strtolower(trim((string)$value));
+        if (preg_match('/^[0-9]+$/', $value) || !preg_match(self::IDENTIFIER_PATTERN, $value)) {
+            throw new LocalizedException(__('A page identifier is its URL key: lowercase a-z, 0-9, "-", "_", "/" (at least 2 characters, not only digits), e.g. "summer-sale".'));
+        }
+        return $value;
+    }
+
+    public function check(array $resulting, array $changed): array
+    {
+        if (!isset($changed['identifier'])) {
+            return [];
+        }
+        $stores = array_map('intval', (array)$this->get((string)$this->loadedId)->getStores());
+        $criteria = $this->searchCriteriaBuilder->addFilter('identifier', $changed['identifier'])->create();
+        foreach ($this->repository->getList($criteria)->getItems() as $item) {
+            $theirs = array_map('intval', (array)($item->getData('store_id') ?: $item->getStores()));
+            if ((int)$item->getId() !== $this->loadedId && (in_array(0, $theirs, true) || in_array(0, $stores, true) || array_intersect($theirs, $stores))) {
+                throw new LocalizedException(__('CMS page #%1 already uses identifier "%2" in the same store views.', $item->getId(), $changed['identifier']));
+            }
+        }
+        return [];
+    }
+
+    public function advise(string $ref, ?int $storeId, array $before, array $after): array
+    {
+        if (!isset($after['identifier'])) {
+            return [];
+        }
+        return [sprintf('The page moves from /%s to /%s. Magento keeps no redirect for CMS pages, so links to /%s (menus, other pages, search engines) stop working.',
+            $before['identifier'], $after['identifier'], $before['identifier'])];
     }
 
     public function getType(): string
@@ -44,6 +90,7 @@ class CmsPageTarget implements TargetInterface
     public function load(string $ref, ?int $storeId): array
     {
         $item = $this->get($ref);
+        $this->loadedId = (int)$item->getId();
         $values = [];
         foreach (array_keys(self::FIELDS) as $field) {
             $values[$field] = $field === 'is_active' ? (bool)$item->isActive() : $item->getData($field);

@@ -37,6 +37,7 @@ use Scandiweb\Mcp\Model\Change\Target\ProductDeleteTarget;
 
 class ProductCreateDeleteTargetTest extends TestCase
 {
+    private ?\Scandiweb\Mcp\Model\Catalog\ProductIndex $productIndex = null;
     /** sku => data */
     private array $products = [];
     private int $orderLines = 0;
@@ -115,7 +116,7 @@ class ProductCreateDeleteTargetTest extends TestCase
         return new ProductCreateTarget($repo, $factory, $resource, $this->createMock(StockRegistryInterface::class),
             $links, $this->createMock(CategoryCollectionFactory::class),
             $this->createMock(ProductCollectionFactory::class), $setFactory, $eav, $orders, $builder, $scope, $this->createMock(Copier::class), new \Scandiweb\Mcp\Model\Catalog\DuplicateRequest(),
-            $this->createMock(\Psr\Log\LoggerInterface::class));
+            $this->createMock(\Psr\Log\LoggerInterface::class), $this->productIndex ??= $this->createMock(\Scandiweb\Mcp\Model\Catalog\ProductIndex::class));
     }
 
     public function testCreateValidation(): void

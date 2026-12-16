@@ -27,6 +27,7 @@ use Magento\Framework\Exception\LocalizedException;
 use Magento\Sales\Api\OrderItemRepositoryInterface;
 use Psr\Log\LoggerInterface;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
+use Scandiweb\Mcp\Model\Catalog\ProductIndex;
 use Scandiweb\Mcp\Model\Catalog\DuplicateRequest;
 use Scandiweb\Mcp\Model\Change\HtmlRisk;
 use Scandiweb\Mcp\Model\Change\PreparingTargetInterface;
@@ -65,7 +66,8 @@ class ProductCreateTarget implements PreparingTargetInterface, RevertibleActionT
         private readonly CatalogScope $scope,
         private readonly Copier $copier,
         private readonly DuplicateRequest $duplicateRequest,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly ProductIndex $productIndex
     ) {
     }
 
@@ -246,6 +248,7 @@ class ProductCreateTarget implements PreparingTargetInterface, RevertibleActionT
             $item->setQty((float)$p['qty']);
             $item->setIsInStock((float)$p['qty'] > 0);
             $this->stockRegistry->updateStockItemBySku($p['sku'], $item);
+            $this->productIndex->refresh([$id]);
             return ['product_id' => $id, 'sku' => $p['sku'], 'snapshot' => $this->snapshot($id)];
         } catch (\Throwable $e) {
             $reason = $e instanceof LocalizedException ? rtrim((string)$e->getMessage(), '.') : 'Internal error';

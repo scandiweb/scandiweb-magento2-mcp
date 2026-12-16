@@ -22,8 +22,8 @@ class SchemaValidator
     {
         $errors = [];
         $type = $schema['type'] ?? null;
-        if ($type !== null && !$this->isType($value, $type)) {
-            return [sprintf('%s must be of type %s.', $path, $type)];
+        if ($type !== null && !array_filter((array)$type, fn($t) => $this->isType($value, $t))) {
+            return [sprintf('%s must be of type %s.', $path, implode(' or ', (array)$type))];
         }
         if (isset($schema['enum']) && !in_array($value, $schema['enum'], true)) {
             $errors[] = sprintf('%s must be one of: %s.', $path, implode(', ', $schema['enum']));

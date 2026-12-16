@@ -26,7 +26,7 @@ class ProductUpdate extends AbstractProposeTool implements RoleScopedToolInterfa
 
     public function aiGuidance(): string
     {
-        return 'Proposes a change to one product (name, URL key, price, special price and dates, enabled, descriptions, meta, plus any extra attributes this store allowed; see the input schema for the exact list). '
+        return 'Proposes a change to one product (name, URL key, price, special price and dates (null removes them), enabled, visibility (not_visible, catalog, search, catalog_search), descriptions, meta, plus any extra attributes this store allowed; see the input schema for the exact list). '
             . 'URL keys only without store_id; the old URL then 301-redirects if the store\'s permanent-redirect setting is on. '
             . 'Nothing is changed until a human approves it. With store_id the values are for that store view '
             . '(prices for its website when price scope is website); without it, the default scope, which a website with its own '

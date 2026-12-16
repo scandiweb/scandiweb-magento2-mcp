@@ -17,6 +17,7 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
+use Scandiweb\Mcp\Model\Catalog\ProductIndex;
 use Scandiweb\Mcp\Model\Catalog\ProductPageCache;
 use Scandiweb\Mcp\Model\Change\CheckingTargetInterface;
 use Scandiweb\Mcp\Model\Change\MultiApplyTargetInterface;
@@ -40,6 +41,7 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         'special_from_date' => 'date',
         'special_to_date' => 'date',
         'enabled' => 'bool',
+        'visibility' => 'visibility',
         'description' => 'html',
         'short_description' => 'html',
         'meta_title' => 'text',
@@ -58,7 +60,8 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         private readonly ProductResource $productResource,
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly CatalogScope $scope,
-        private readonly ProductPageCache $pageCache
+        private readonly ProductPageCache $pageCache,
+        private readonly ProductIndex $productIndex
     ) {
     }
 
@@ -87,8 +90,20 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         return $fields;
     }
 
+    /** catalog_product_update names => Magento\Catalog\Model\Product\Visibility ids */
+    public const VISIBILITY = ['not_visible' => 1, 'catalog' => 2, 'search' => 3, 'catalog_search' => 4];
+
     public function validateValue(string $field, mixed $value): mixed
     {
+        if ($field === 'price' && ($value === null || $value === '')) {
+            throw new LocalizedException(__('price cannot be removed; set a number.'));
+        }
+        if ($field === 'visibility') {
+            if (!isset(self::VISIBILITY[$value])) {
+                throw new LocalizedException(__('visibility must be one of: %1.', implode(', ', array_keys(self::VISIBILITY))));
+            }
+            return $value;
+        }
         if ($field === 'url_key') {
             $value = strtolower(trim((string)$value));
             if (!preg_match(CategoryTarget::URL_KEY_PATTERN, $value)) {
@@ -148,7 +163,12 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         $values = [];
         foreach ($this->getFields() as $field => $kind) {
             $value = $field === 'enabled' ? (int)$product->getStatus() === Status::STATUS_ENABLED : $product->getData($field);
-            $values[$field] = $kind === 'option' && $value !== null ? (string)$value : $value;
+            $values[$field] = match (true) {
+                $value === null => null,
+                $kind === 'option' => (string)$value,
+                $kind === 'visibility' => array_search((int)$value, self::VISIBILITY, true) ?: (string)$value,
+                default => $value,
+            };
         }
         return ['label' => sprintf('%s (SKU %s)', $product->getName(), $product->getSku()), 'values' => $values];
     }
@@ -171,6 +191,7 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         if ($storeId) {
             $this->dropEmptyStoreValues($product, array_keys(array_filter($data, fn($v) => $v === null)), $storeId);
         }
+        $this->productIndex->refresh([(int)$product->getId()]);
         $this->pageCache->clean([(int)$product->getId()]);
     }
 
@@ -195,7 +216,9 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         foreach ($groups as $group) {
             $this->productAction->updateAttributes($group['ids'], $group['data'], $storeId ?? 0);
         }
-        $this->pageCache->clean(array_merge([], ...array_column($groups, 'ids')));
+        $written = array_merge([], ...array_column($groups, 'ids'));
+        $this->productIndex->refresh($written);
+        $this->pageCache->clean($written);
     }
 
     /**
@@ -237,6 +260,8 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         foreach ($values as $field => $value) {
             if ($field === 'enabled') {
                 $data['status'] = $value ? Status::STATUS_ENABLED : Status::STATUS_DISABLED;
+            } elseif ($field === 'visibility') {
+                $data['visibility'] = self::VISIBILITY[$value];
             } elseif (is_bool($value)) {
                 $data[$field] = (int)$value;
             } else {

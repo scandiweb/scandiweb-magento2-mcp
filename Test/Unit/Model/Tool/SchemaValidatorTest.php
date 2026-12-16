@@ -47,6 +47,15 @@ class SchemaValidatorTest extends TestCase
         }
     }
 
+    public function testTypeListAllowsNullToClearAValue(): void
+    {
+        $schema = ['type' => 'object', 'properties' => ['special_price' => ['type' => ['number', 'null'], 'minimum' => 0]]];
+        $v = new SchemaValidator();
+        $this->assertSame([], $v->validate(['special_price' => null], $schema));
+        $this->assertSame([], $v->validate(['special_price' => 9.5], $schema));
+        $this->assertStringContainsString('number or null', implode('', $v->validate(['special_price' => 'x'], $schema)));
+    }
+
     public function testIntegerRejectsFloatsAndNumericStrings(): void
     {
         $v = new SchemaValidator();

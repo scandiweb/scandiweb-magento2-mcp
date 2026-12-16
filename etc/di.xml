@@ -95,9 +95,14 @@
                 <item name="catalog_category_bulk_update" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryBulkUpdate</item>
                 <item name="cms_page_create" xsi:type="object">Scandiweb\Mcp\Tool\Cms\PageCreate</item>
                 <item name="cms_block_create" xsi:type="object">Scandiweb\Mcp\Tool\Cms\BlockCreate</item>
+                <item name="cms_page_delete" xsi:type="object">Scandiweb\Mcp\Tool\Cms\PageDelete</item>
+                <item name="cms_block_delete" xsi:type="object">Scandiweb\Mcp\Tool\Cms\BlockDelete</item>
+                <item name="catalog_category_delete" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryDelete</item>
+                <item name="catalog_category_image" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryImage</item>
                 <item name="catalog_product_create" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductCreate</item>
                 <item name="catalog_product_duplicate" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductDuplicate</item>
                 <item name="catalog_product_delete" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductDelete</item>
+                <item name="catalog_product_categories" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductCategories</item>
                 <item name="catalog_product_image_add" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductImageAdd</item>
                 <item name="catalog_product_image_update" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductImageUpdate</item>
                 <item name="catalog_product_image_remove" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductImageRemove</item>
@@ -191,8 +196,13 @@
                 <item name="category_bulk" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CategoryBulk</item>
                 <item name="cms_page_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsPageCreate</item>
                 <item name="cms_block_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsBlockCreate</item>
+                <item name="cms_page_delete" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsPageDelete</item>
+                <item name="cms_block_delete" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsBlockDelete</item>
+                <item name="category_delete" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CategoryDeleteTarget</item>
+                <item name="category_image" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CategoryImageTarget</item>
                 <item name="product_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductCreateTarget</item>
                 <item name="product_delete" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductDeleteTarget</item>
+                <item name="product_categories" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductCategoriesTarget</item>
                 <item name="product_image" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductImageTarget</item>
                 <item name="product_image_add" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductImageAddTarget</item>
                 <item name="product_image_remove" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductImageRemoveTarget</item>
@@ -309,6 +319,28 @@
             <argument name="entity" xsi:type="string">block</argument>
         </arguments>
     </virtualType>
+    <virtualType name="Scandiweb\Mcp\Model\Change\Target\CmsPageDelete" type="Scandiweb\Mcp\Model\Change\Target\CmsDeleteTarget">
+        <arguments>
+            <argument name="entity" xsi:type="string">page</argument>
+            <argument name="createTarget" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsPageCreate</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Model\Change\Target\CmsBlockDelete" type="Scandiweb\Mcp\Model\Change\Target\CmsDeleteTarget">
+        <arguments>
+            <argument name="entity" xsi:type="string">block</argument>
+            <argument name="createTarget" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsBlockCreate</argument>
+        </arguments>
+    </virtualType>
+    <type name="Scandiweb\Mcp\Tool\Cms\PageDelete">
+        <arguments>
+            <argument name="target" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsPageDelete</argument>
+        </arguments>
+    </type>
+    <type name="Scandiweb\Mcp\Tool\Cms\BlockDelete">
+        <arguments>
+            <argument name="target" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsBlockDelete</argument>
+        </arguments>
+    </type>
     <type name="Scandiweb\Mcp\Tool\Cms\PageCreate">
         <arguments>
             <argument name="target" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsPageCreate</argument>
