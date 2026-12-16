@@ -1,0 +1,114 @@
+<?php
+/**
+ * @category  Scandiweb
+ * @package   Scandiweb_Mcp
+ * @copyright Copyright (c) 2026 Scandiweb, Inc (https://scandiweb.com)
+ * @license   http://opensource.org/licenses/OSL-3.0 The Open Software License 3.0 (OSL-3.0)
+ */
+/** @var \Scandiweb\Mcp\Block\Adminhtml\Connect $block */
+/** @var \Magento\Framework\Escaper $escaper */
+$url = $block->mcpUrl();
+$checks = $block->checks();
+$canClients = $block->can('Scandiweb_Mcp::clients');
+$post = static function (string $do, string $label, bool $primary = false) use ($block, $escaper): string {
+    return '<form method="post" action="' . $escaper->escapeUrl($block->postUrl()) . '" style="display:inline">'
+        . $block->getBlockHtml('formkey')
+        . '<input type="hidden" name="do" value="' . $escaper->escapeHtmlAttr($do) . '">'
+        . '<button type="submit" class="action-' . ($primary ? 'primary' : 'default') . '">' . $escaper->escapeHtml($label) . '</button></form>';
+};
+$copy = static function (string $text) use ($escaper): string {
+    return '<div class="smcp-copy"><code>' . $escaper->escapeHtml($text) . '</code>'
+        . '<button type="button" class="action-default" data-copy="' . $escaper->escapeHtmlAttr($text) . '">'
+        . $escaper->escapeHtml(__('Copy')) . '</button></div>';
+};
+?>
+<style>
+    .smcp-connect { max-width: 960px; }
+    .smcp-connect h2 { margin: 2.4rem 0 1rem; }
+    .smcp-checks { list-style: none; padding: 0; }
+    .smcp-checks li { padding: .5rem 0; }
+    .smcp-checks .ok:before { content: '✔'; color: #185b00; margin-right: .6rem; }
+    .smcp-checks .bad:before { content: '✘'; color: #e22626; margin-right: .6rem; }
+    .smcp-copy { display: flex; gap: 1rem; align-items: center; margin: .6rem 0 1.2rem; }
+    .smcp-copy code { flex: 1; padding: .8rem 1rem; background: #f4f4f4; border: 1px solid #ddd; word-break: break-all; }
+    .smcp-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.6rem; }
+    .smcp-card { border: 1px solid #ddd; padding: 1.4rem 1.6rem; background: #fff; }
+    .smcp-card h3 { margin-top: 0; }
+    .smcp-card ol { padding-left: 1.8rem; }
+    .smcp-card li { margin-bottom: .6rem; }
+    .smcp-card .smcp-copy { flex-direction: column; align-items: flex-start; }
+    .smcp-card .smcp-copy code { width: 100%; box-sizing: border-box; font-size: 1.1rem; }
+</style>
+<div class="smcp-connect">
+    <p><?= $escaper->escapeHtml(__('Connect Claude, ChatGPT or Claude Code to this store. The AI signs in as you and can only do what your admin role can do; every change it proposes waits for approval.')) ?></p>
+
+    <h2><?= $escaper->escapeHtml(__('1. Check')) ?></h2>
+    <ul class="smcp-checks">
+        <?php foreach ($checks as $check): ?>
+            <li class="<?= $check['ok'] ? 'ok' : 'bad' ?>"><?= $escaper->escapeHtml($check['text']) ?>
+                <?php if (($check['fix'] ?? '') === 'enable' && $block->can('Scandiweb_Mcp::connector_settings')): ?>
+                    <?= /* @noEscape */ $post('enable', (string)__('Switch on'), true) ?>
+                <?php endif ?>
+            </li>
+        <?php endforeach ?>
+    </ul>
+
+    <h2><?= $escaper->escapeHtml(__('2. Copy the MCP address')) ?></h2>
+    <?= /* @noEscape */ $copy($url) ?>
+
+    <h2><?= $escaper->escapeHtml(__('3. Add it to your AI app')) ?></h2>
+    <div class="smcp-cards">
+        <div class="smcp-card">
+            <h3>Claude</h3>
+            <ol>
+                <li><?= $escaper->escapeHtml(__('In Claude: Customize → Connectors → Add custom connector. On Team and Enterprise plans only an Owner can add one.')) ?></li>
+                <li><?= $escaper->escapeHtml(__('Paste the MCP address.')) ?></li>
+                <?php if ($block->cimd()): ?>
+                    <li><?= $escaper->escapeHtml(__('Leave the sign-in settings empty and click Add.')) ?></li>
+                <?php else: ?>
+                    <li><?= $escaper->escapeHtml(__('Advanced settings → OAuth Client ID:')) ?> <code>claude</code>
+                        <?php if (!$block->hasClient('claude') && $canClients): ?><br><?= /* @noEscape */ $post('claude', (string)__('Create this client')) ?><?php endif ?>
+                    </li>
+                <?php endif ?>
+                <li><?= $escaper->escapeHtml(__('Click Connect, log in to this admin and click Allow.')) ?></li>
+            </ol>
+            <?php if ($block->cimd() && $canClients && !$block->hasClient('claude')): ?>
+                <p><small><?= $escaper->escapeHtml(__('If Claude asks for a client ID:')) ?></small> <?= /* @noEscape */ $post('claude', (string)__('Create client ID "claude"')) ?></p>
+            <?php endif ?>
+        </div>
+        <div class="smcp-card">
+            <h3>ChatGPT</h3>
+            <ol>
+                <li><?= $escaper->escapeHtml(__('In ChatGPT on the web (not the mobile or desktop app): Settings → Apps → turn on Developer mode.')) ?></li>
+                <li><?= $escaper->escapeHtml(__('Add new app: paste the MCP address, authentication OAuth.')) ?></li>
+                <li><?= $escaper->escapeHtml(__('Log in to this admin and click Allow.')) ?></li>
+            </ol>
+            <?php if (!$block->cimd()): ?>
+                <p><small><?= $escaper->escapeHtml(__('ChatGPT needs "Allow AI clients that sign in with a metadata URL" on in Settings.')) ?></small></p>
+            <?php endif ?>
+        </div>
+        <div class="smcp-card">
+            <h3>Claude Code</h3>
+            <ol>
+                <?php if (!$block->hasClient('claude-code')): ?>
+                    <li><?= $canClients ? /* @noEscape */ $post('claude-code', (string)__('Create client "claude-code"'), true)
+                        : $escaper->escapeHtml(__('Ask an admin who manages AI clients to open this page and create the Claude Code client.')) ?></li>
+                <?php endif ?>
+                <li><?= $escaper->escapeHtml(__('Run in a terminal:')) ?><?= /* @noEscape */ $copy($block->claudeCodeCommand()) ?></li>
+                <li><?= $escaper->escapeHtml(__('Start claude, type /mcp, choose this store → Authenticate, log in and click Allow.')) ?></li>
+            </ol>
+        </div>
+    </div>
+
+    <h2><?= $escaper->escapeHtml(__('4. Try it')) ?></h2>
+    <p><?= $escaper->escapeHtml(__('Ask the AI: "Give me today\'s store summary" or "Which orders need attention?". Your connections are listed in AI clients and tokens, where you can disconnect them.')) ?></p>
+</div>
+<script>
+    document.querySelectorAll('.smcp-connect [data-copy]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () {
+                var t = b.textContent; b.textContent = '✔'; setTimeout(function () { b.textContent = t; }, 1500);
+            });
+        });
+    });
+</script>
