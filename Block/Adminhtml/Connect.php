@@ -11,6 +11,7 @@ namespace Scandiweb\Mcp\Block\Adminhtml;
 
 use Magento\Backend\Block\Template;
 use Magento\Backend\Block\Template\Context;
+use Scandiweb\Mcp\Model\Compat\ModuleVersion;
 use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\Connect\Presets;
 use Scandiweb\Mcp\Model\OAuth\ClientBook;
@@ -25,9 +26,15 @@ class Connect extends Template
         private readonly Config $config,
         private readonly Urls $urls,
         private readonly ClientBook $clients,
+        private readonly ModuleVersion $version,
         array $data = []
     ) {
         parent::__construct($context, $data);
+    }
+
+    public function version(): string
+    {
+        return $this->version->installed();
     }
 
     public function mcpUrl(): string

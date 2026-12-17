@@ -47,36 +47,55 @@ $apps = [
 ];
 ?>
 <style>
-    .smcp { max-width: 1100px; }
-    .smcp-status { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0 0 2.4rem; }
-    .smcp-pill { display: inline-flex; align-items: center; gap: .5rem; padding: .5rem 1.1rem; border-radius: 2rem; font-size: 1.25rem; background: #eaf4e6; color: #185b00; }
-    .smcp-pill.bad { background: #fdecea; color: #a02b2b; }
-    .smcp-pill:before { content: '✔'; font-weight: 700; }
-    .smcp-pill.bad:before { content: '!'; }
-    .smcp-pill form { display: inline; margin-left: .4rem; }
-    .smcp-step { display: flex; align-items: center; gap: 1rem; margin: 2.6rem 0 1.2rem; font-size: 1.9rem; font-weight: 600; }
-    .smcp-step b { display: inline-flex; width: 3rem; height: 3rem; align-items: center; justify-content: center; border-radius: 50%; background: #eb5202; color: #fff; font-size: 1.5rem; }
+    /* scandiweb brand: Dark #10132C, Blue #3F4AAF, Light Gray #DADCF1, Dark Gray #7E83A0, Green #6EF76E (dark only), Orange #FF5A31; 2px corners, no shadows */
+    .smcp { max-width: 1100px; color: #10132C; font-family: 'Inter', 'Open Sans', Arial, sans-serif; }
+    .smcp h2, .smcp h3, .smcp-step, .smcp-hero strong { font-family: 'Golos Text', 'Inter', Arial, sans-serif; }
+    .smcp-hero { display: flex; align-items: center; justify-content: space-between; gap: 2rem; flex-wrap: wrap; margin: 0 0 2.4rem; padding: 2.4rem 2.8rem; background: #10132C; border-radius: 2px; color: #fff; }
+    .smcp-hero img { height: 22px; width: auto; display: block; margin-bottom: 1.4rem; }
+    .smcp-hero strong { display: block; font-size: 2.6rem; font-weight: 700; line-height: 1.1; }
+    .smcp-hero p { margin: .8rem 0 0; color: #DADCF1; font-size: 1.4rem; max-width: 640px; }
+    .smcp-badge { display: inline-block; padding: .4rem 1.2rem; border-radius: 2rem; background: #6EF76E; color: #10132C; font-weight: 700; font-size: 1.2rem; white-space: nowrap; }
+    .smcp-status { display: grid; gap: .2rem; margin: 0 0 1rem; }
+    .smcp-pill { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; padding: 1rem 1.4rem; border-radius: 2px; font-size: 1.3rem; background: #DADCF1; color: #10132C; }
+    .smcp-pill:before { content: '✓'; display: inline-flex; flex: none; width: 2rem; height: 2rem; align-items: center; justify-content: center; border-radius: 50%; background: #3F4AAF; color: #fff; font-weight: 700; font-size: 1.1rem; }
+    .smcp-pill.bad:before { content: '!'; background: #FF5A31; }
+    .smcp-pill form { display: inline-flex; gap: .6rem; margin-left: auto; }
+    .smcp .action-primary { background: #3F4AAF; border-color: #3F4AAF; border-radius: 2px; box-shadow: none; }
+    .smcp .action-primary:hover { background: #10132C; border-color: #10132C; }
+    .smcp-step { display: flex; align-items: center; gap: 1rem; margin: 3rem 0 1.2rem; font-size: 1.9rem; font-weight: 700; }
+    .smcp-step b { display: inline-flex; width: 3rem; height: 3rem; align-items: center; justify-content: center; border-radius: 2px; background: #3F4AAF; color: #fff; font-size: 1.5rem; }
     .smcp-copy { display: flex; gap: 1rem; align-items: stretch; }
-    .smcp-copy code { flex: 1; padding: 1.1rem 1.4rem; background: #f8f8f8; border: 1px solid #d6d6d6; border-radius: 4px; word-break: break-all; font-size: 1.6rem; }
+    .smcp-copy code { flex: 1; padding: 1.1rem 1.4rem; background: #DADCF1; color: #10132C; border: 0; border-radius: 2px; word-break: break-all; font-size: 1.6rem; }
     .smcp-copy.small { margin-top: .8rem; }
-    .smcp-copy.small code { font-size: 1.15rem; padding: .8rem 1rem; }
+    .smcp-copy.small code { font-size: 1.15rem; padding: .8rem 1rem; background: #fff; }
     .smcp-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.6rem; }
-    .smcp-card { background: #fff; border: 1px solid #e3e3e3; border-top: 4px solid var(--c); border-radius: 6px; padding: 1.6rem 1.8rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-    .smcp-card h3 { margin: 0 0 1rem; font-size: 1.7rem; color: var(--c); }
+    .smcp-card { background: #DADCF1; border-radius: 2px; padding: 1.8rem 2rem; }
+    .smcp-card h3 { margin: 0 0 1.2rem; font-size: 1.7rem; font-weight: 700; color: #10132C; }
     .smcp-card ol { margin: 0; padding-left: 1.8rem; }
-    .smcp-card li { margin-bottom: .6rem; line-height: 1.4; }
-    .smcp-card small { display: block; margin-top: 1rem; color: #777; }
+    .smcp-card li { margin-bottom: .6rem; line-height: 1.45; }
+    .smcp-card small { display: block; margin-top: 1rem; color: #10132C; opacity: .75; }
     .smcp-wide { grid-column: 1 / -1; }
-    .smcp-btn { display: block; margin: 0 0 .8rem; padding: .9rem 1rem; text-align: center; border-radius: 4px; border: 1px solid var(--c); color: var(--c); font-weight: 600; text-decoration: none; }
-    .smcp-btn.primary { background: var(--c); color: #fff; font-size: 1.5rem; }
-    .smcp-btn:hover { text-decoration: none; filter: brightness(.95); }
-    .smcp-note { margin: 1.6rem 0 0; color: #555; }
+    .smcp-btn { display: block; margin: 0 0 .8rem; padding: .9rem 1rem; text-align: center; border-radius: 2px; border: 1px solid #3F4AAF; background: #fff; color: #3F4AAF; font-weight: 600; text-decoration: none; }
+    .smcp-btn.primary { background: #3F4AAF; color: #fff; font-size: 1.5rem; }
+    .smcp-btn:hover { text-decoration: none; background: #10132C; border-color: #10132C; color: #fff; }
+    .smcp-note { margin: 1.6rem 0 0; color: #7E83A0; }
     .smcp-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.2rem; }
-    .smcp-links a { display: block; padding: 1.2rem 1.4rem; border: 1px solid #e3e3e3; border-radius: 6px; background: #fafafa; color: #303030; text-decoration: none; }
-    .smcp-links a:hover { border-color: #eb5202; background: #fff; }
-    .smcp-links a span { display: block; font-size: 1.2rem; color: #777; margin-top: .3rem; }
+    .smcp-links a { position: relative; display: block; padding: 1.4rem 3.6rem 1.4rem 1.6rem; border-radius: 2px; background: #DADCF1; color: #10132C; font-weight: 600; text-decoration: none; }
+    .smcp-links a:after { content: '→'; position: absolute; top: 1.3rem; right: 1.6rem; color: #FF5A31; font-size: 1.6rem; }
+    .smcp-links a:hover { background: #10132C; color: #fff; }
+    .smcp-links a span { display: block; font-size: 1.2rem; font-weight: 400; opacity: .8; margin-top: .3rem; }
+    .smcp-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin: 3.2rem 0 0; padding-top: 1.4rem; border-top: 1px solid #DADCF1; color: #7E83A0; font-size: 1.2rem; }
+    .smcp-foot a { color: #3F4AAF; }
 </style>
 <div class="smcp">
+    <div class="smcp-hero">
+        <div>
+            <img src="<?= $escaper->escapeUrl($block->getViewFileUrl('Scandiweb_Mcp::images/scandiweb-logo-white.png')) ?>" alt="scandiweb">
+            <strong><?= $e(__('AI Connector for Magento')) ?></strong>
+            <p><?= $e(__('Connect Claude, ChatGPT or Copilot to this store. The AI reads as your admin role allows, and every change it proposes waits for your approval.')) ?></p>
+        </div>
+        <span class="smcp-badge"><?= $e(__('Version %1', $block->version())) ?></span>
+    </div>
     <div class="smcp-status">
         <?php foreach ($checks as $check): ?>
             <span class="smcp-pill <?= $check['ok'] ? '' : 'bad' ?>"><?= $e($check['text']) ?>
@@ -101,8 +120,8 @@ $apps = [
 
     <div class="smcp-step"><b>2</b><?= $e(__('Add it to your AI app')) ?></div>
     <div class="smcp-cards">
-        <?php foreach ($apps as $app): [$name, $color, $steps, $hint] = $app; $buttons = $app[4] ?? []; ?>
-            <div class="smcp-card" style="--c: <?= $escaper->escapeHtmlAttr($color) ?>">
+        <?php foreach ($apps as $app): [$name, , $steps, $hint] = $app; $buttons = $app[4] ?? []; ?>
+            <div class="smcp-card">
                 <h3><?= $e($name) ?></h3>
                 <?php foreach ($buttons as [$label, $href, $kind]): ?>
                     <a class="smcp-btn <?= $kind ? 'primary' : '' ?>" href="<?= $escaper->escapeUrl($href) ?>" target="_blank" rel="noopener"
@@ -112,7 +131,7 @@ $apps = [
                 <?php if ($hint !== ''): ?><small><?= $e($hint) ?></small><?php endif ?>
             </div>
         <?php endforeach ?>
-        <div class="smcp-card smcp-wide" style="--c: #4b4b4b">
+        <div class="smcp-card smcp-wide">
             <h3>Claude Code</h3>
             <ol>
                 <li><?= $e(__('Run in a terminal:')) ?><?= /* @noEscape */ $copy($block->claudeCodeCommand(), 'small') ?></li>
@@ -128,6 +147,10 @@ $apps = [
         <a href="<?= $escaper->escapeUrl($block->getUrl('scandiweb_mcp/client/index')) ?>"><?= $e(__('Connections and clients')) ?><span><?= $e(__('Who is connected; disconnect')) ?></span></a>
         <a href="<?= $escaper->escapeUrl($block->getUrl('scandiweb_mcp/capability/index')) ?>"><?= $e(__('Requests not supported yet')) ?><span><?= $e(__('What users asked the AI for')) ?></span></a>
         <a href="<?= $escaper->escapeUrl($block->getUrl('adminhtml/system_config/edit/section/scandiweb_mcp')) ?>"><?= $e(__('Configuration')) ?><span><?= $e(__('Switches, security, reporting')) ?></span></a>
+    </div>
+    <div class="smcp-foot">
+        <span><?= $e(__('Scandiweb AI Connector for Magento %1', $block->version())) ?></span>
+        <span><?= $e(__('Made by')) ?> <a href="https://scandiweb.com" target="_blank" rel="noopener">scandiweb</a></span>
     </div>
 </div>
 <script>
