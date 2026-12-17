@@ -9,7 +9,7 @@ The AI works **as the admin who connected**, with that admin's role.
 - **Changes** are only proposed. A person approves them in Magento admin or in the chat, and then they are applied.
 - **Every call is logged.**
 
-- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.3.0
+- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.0
 - Requirements:
   - Magento Open Source / Adobe Commerce 2.4.x. Tested on 2.4.7-p10 (B2B, PHP 8.2) and 2.4.9 (PHP 8.5).
   - PHP 8.1+.
@@ -139,6 +139,7 @@ Read tools (R) run immediately. Change tools (W) need scope `mcp:write` and *Let
 | `catalog_category_bulk_update` | W | propose category texts and meta for up to 200 category × store view rows; one approval, one Revert; HTML and Page Builder warnings |
 | `cms_page_update`, `cms_block_update` | W | propose CMS changes |
 | `config_update` | W | propose configuration changes, one per setting and scope |
+| `customer_update`, `customer_address_update`, `customer_create`, `customer_address_add` | W | propose customer name, email, group, date of birth and address changes, new customers and addresses (needs the PII permission) |
 | `api_propose` | W | REST bridge: propose any allowed POST/PUT/DELETE call |
 | `change_apply` | W | approve or reject my proposal in chat (only if enabled) |
 
@@ -155,9 +156,9 @@ Tool annotations (`readOnlyHint`, `destructiveHint`) are set. MCP clients use th
 - **Conflict check:** before applying, the store checks that nobody changed the same fields since the proposal. Revert checks that nobody changed them after the apply.
 - **What can be changed with field-level undo:**
   - product fields (store-view scope; price per website when price scope is website);
-  - extra product attributes listed in *Additional product attributes*. Allowed types: text, textarea, price, weight, yes/no, dropdown, date. System, design, URL, media and tax attributes are always refused;
+  - extra product attributes listed in *Additional product attributes*. Allowed types: text, textarea, price, weight, yes/no, dropdown, date. System, design, URL and media attributes are always refused;
   - CMS pages and blocks;
-  - configuration settings: simple fields only, no secrets, never the sections `scandiweb_mcp`, `admin`, `web`, `dev`, `system`, `oauth`, `webapi`, `twofactorauth`, `crontab`.
+  - configuration settings: simple fields only, no secrets, never the sections `scandiweb_mcp`, `admin`, `web`, `dev`, `system`, `oauth`, `webapi`, `twofactorauth`, `crontab`, `cron`, `security`, `trans_email`, `contact`, `smtp` (or any SMTP/mailer section); in `payment` and `carriers` only titles, on/off, sort order, order totals, prices and fees, never bank details, gateway mode or URLs; never email copy-to, recipient or sender fields.
 - **REST bridge** (on by default for every route, `* *`; change it under *Advanced settings*):
   - Any REST route of any installed module, if the store allows it in *Allowed routes* (e.g. `GET *`, `POST /V1/salesRules`).
   - It runs as the approving admin, with the route's own ACL.

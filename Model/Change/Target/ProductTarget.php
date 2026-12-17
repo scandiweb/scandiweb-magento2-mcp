@@ -14,6 +14,7 @@ use Magento\Catalog\Model\Product\Action as ProductAction;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\ResourceModel\Product as ProductResource;
 use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory as AttributeCollectionFactory;
+use Magento\Tax\Model\TaxClass\Source\Product as ProductTaxClasses;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
@@ -43,6 +44,10 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         'special_to_date' => 'date',
         'enabled' => 'bool',
         'visibility' => 'visibility',
+        'weight' => 'number',
+        'news_from_date' => 'date',
+        'news_to_date' => 'date',
+        'tax_class_id' => 'option',
         'description' => 'html',
         'short_description' => 'html',
         'meta_title' => 'text',
@@ -63,7 +68,8 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
         private readonly CatalogScope $scope,
         private readonly ProductPageCache $pageCache,
         private readonly ProductIndex $productIndex,
-        private readonly AttributeCollectionFactory $attributeCollectionFactory
+        private readonly AttributeCollectionFactory $attributeCollectionFactory,
+        private readonly ProductTaxClasses $taxClasses
     ) {
     }
 
@@ -147,6 +153,21 @@ class ProductTarget implements ValidatingTargetInterface, CheckingTargetInterfac
     {
         if ($field === 'price' && ($value === null || $value === '')) {
             throw new LocalizedException(__('price cannot be removed; set a number.'));
+        }
+        if ($field === 'tax_class_id') {
+            $classes = [];
+            foreach ($this->taxClasses->getAllOptions(true) as $option) {
+                $classes[(string)$option['value']] = (string)$option['label'];
+            }
+            $value = (string)$value;
+            if (isset($classes[$value])) {
+                return $value;
+            }
+            $id = array_search(mb_strtolower(trim($value)), array_map('mb_strtolower', $classes), true);
+            if ($id === false) {
+                throw new LocalizedException(__('"%1" is not a product tax class. Classes: %2', $value, implode(', ', array_map(fn($i, $l) => "$l ($i)", array_keys($classes), $classes))));
+            }
+            return (string)$id;
         }
         if ($field === 'visibility') {
             if (!isset(self::VISIBILITY[$value])) {

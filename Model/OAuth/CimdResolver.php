@@ -32,6 +32,11 @@ class CimdResolver
     ) {
     }
 
+    public function isEnabled(): bool
+    {
+        return $this->config->isCimdEnabled();
+    }
+
     public function isCimdId(string $clientId): bool
     {
         return str_starts_with($clientId, 'https://');

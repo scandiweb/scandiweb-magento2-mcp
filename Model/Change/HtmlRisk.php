@@ -26,6 +26,11 @@ class HtmlRisk
         '/javascript\s*:[^"\'>]*/i' => 'a javascript: link',
         '/<\s*form\b[^>]*>?/i' => 'a <form>',
         '/<\s*meta\b[^>]*http-equiv[^>]*>?/i' => 'a <meta http-equiv> redirect',
+        '/\{\{\s*(block|widget|layout)\b[^}]*\}\}/i' => 'a Magento {{block}}/{{widget}}/{{layout}} directive (it can load any block class or template)',
+        '/<\s*base\b[^>]*>?/i' => 'a <base> tag (it changes where every link on the page goes)',
+        '/<\s*link\b[^>]*>?/i' => 'a <link> tag (outside stylesheet or resource)',
+        // Page Builder writes its own "#html-body [data-pb-style=…]" style block on every save; that one is not flagged.
+        '/<\s*style\b[^>]*>(?!\s*#html-body\s*\[data-pb-style).*?(?:<\s*\/\s*style\s*>|$)/is' => 'a <style> block',
     ];
 
     /**

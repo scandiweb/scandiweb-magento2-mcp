@@ -13,18 +13,21 @@ use Magento\Framework\Exception\LocalizedException;
 use Scandiweb\Mcp\Model\Api\RouteCatalog;
 use Scandiweb\Mcp\Model\Api\RouteExecutor;
 use Scandiweb\Mcp\Model\Api\RoutePolicy;
+use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Change\ActionTargetInterface;
 
 /**
  * A proposed REST call. At approval the route, the store rules and the approver's ACL are checked again,
- * then the call runs in-process as the approving admin.
+ * then the call runs in-process as the approving admin, in All Store Views: in the REST area the current store is
+ * the default store view, where a repository save would copy every value into that store view.
  */
 class ApiCallTarget implements ActionTargetInterface
 {
     public function __construct(
         private readonly RouteCatalog $catalog,
         private readonly RoutePolicy $policy,
-        private readonly RouteExecutor $executor
+        private readonly RouteExecutor $executor,
+        private readonly CatalogScope $scope
     ) {
     }
 
@@ -40,7 +43,7 @@ class ApiCallTarget implements ActionTargetInterface
 
     public function getFields(): array
     {
-        return ['method' => 'text', 'path' => 'text', 'body' => 'text'];
+        return ['method' => 'text', 'path' => 'text', 'body' => 'text', 'what_happens' => 'text', 'warnings' => 'text', 'undo' => 'text'];
     }
 
     public function load(string $ref, ?int $storeId): array
@@ -65,7 +68,51 @@ class ApiCallTarget implements ActionTargetInterface
             throw new LocalizedException(__($reason));
         }
         $body = json_decode((string)($payload['body'] ?? '{}'), true);
-        return $this->executor->execute($match['route'], $match['path_params'], is_array($body) ? $body : []);
+        if ($reason = RoutePolicy::bodyDenialReason(is_array($body) ? $body : [])) {
+            throw new LocalizedException(__($reason));
+        }
+        $result = $this->scope->run(fn() => $this->executor->execute($match['route'], $match['path_params'], is_array($body) ? $body : []));
+        if ($result === false) {
+            // e.g. an email route when the store cannot send mail: Magento reports false instead of throwing
+            throw new LocalizedException(__('Magento answered false: %1 %2 did not do its job (for an email: it was not sent). Marked as failed.',
+                $match['route']['method'], $payload['path'] ?? ''));
+        }
+        return $result;
+    }
+
+    /**
+     * What the approver is told about a REST call: what runs, where, and that there is no automatic undo.
+     *
+     * @return array{what_happens: string[], warnings: string[], undo: string}
+     */
+    public static function describe(array $route, string $path, array $body): array
+    {
+        $method = strtoupper((string)$route['method']);
+        $lines = [sprintf('Calls %s %s (%s::%s) as the approving admin, with the route\'s own Magento permission.',
+            $method, $path, $route['class'], $route['service_method'])];
+        $lines[] = 'Runs in All Store Views (the admin default scope), so a save does not copy values into a store view.';
+        if ($body) {
+            $keys = [];
+            foreach ($body as $key => $value) {
+                $keys[] = is_array($value) && !array_is_list($value) ? $key . ' (' . implode(', ', array_slice(array_keys($value), 0, 12)) . ')' : (string)$key;
+            }
+            $lines[] = 'Sends: ' . implode('; ', $keys) . '.';
+        }
+        $warnings = [];
+        if ($method === 'DELETE') {
+            $warnings[] = 'Deletes what the path names. There is no automatic undo.';
+        }
+        if (in_array($method, ['PUT', 'POST'], true) && preg_match('#^/V1/(products|categories)/#', $path) && !str_contains($path, '/links') && !str_contains($path, '/media')) {
+            $warnings[] = 'A product or category save through REST stores the values it is given in All Store Views; values not sent stay as they are.';
+        }
+        if (str_contains($path, '/emails') || str_contains($path, '/notify')) {
+            $lines[] = 'Sends an email. If Magento reports that it could not send it, the change is marked failed, not applied.';
+        }
+        return [
+            'what_happens' => $lines,
+            'warnings' => $warnings,
+            'undo' => 'No automatic undo: reverse it with another call (for example a DELETE of what was created, or a PUT with the old values).',
+        ];
     }
 
     private function route(array $payload): array

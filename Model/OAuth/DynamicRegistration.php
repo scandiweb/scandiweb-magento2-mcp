@@ -19,6 +19,7 @@ use Magento\Framework\Exception\LocalizedException;
 class DynamicRegistration
 {
     public const ID_PREFIX = 'smcp-dcr-';
+    private const ALL_PER_HOUR = 60;
     private const PER_IP_PER_HOUR = 10;
 
     public function __construct(
@@ -74,10 +75,15 @@ class DynamicRegistration
 
     private function tooMany(string $ip): bool
     {
-        $key = 'scandiweb_mcp_dcr_' . hash('sha256', $ip) . '_' . intdiv(time(), 3600);
+        $hour = intdiv(time(), 3600);
+        $key = 'scandiweb_mcp_dcr_' . hash('sha256', $ip) . '_' . $hour;
         $count = (int)$this->cache->load($key) + 1;
         $this->cache->save((string)$count, $key, [], 3700);
-        return $count > self::PER_IP_PER_HOUR;
+        // A store-wide cap too: rotating addresses must not fill the clients table.
+        $allKey = 'scandiweb_mcp_dcr_all_' . $hour;
+        $all = (int)$this->cache->load($allKey) + 1;
+        $this->cache->save((string)$all, $allKey, [], 3700);
+        return $count > self::PER_IP_PER_HOUR || $all > self::ALL_PER_HOUR;
     }
 
     private static function invalid(string $error, string $description): array

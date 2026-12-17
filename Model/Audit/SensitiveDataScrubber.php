@@ -19,20 +19,31 @@ class SensitiveDataScrubber
         . '^(customer_)?(prefix|suffix|gender)$|^company$|dob|birth|taxvat|vat_id|(^|_)ip$|remote_addr|ip_address|forwarded_for|'
         . 'customer_note$|owner|account_?holder|account_name|account_number|routing_number|^cc_(number|last_?4|cid|ss_issue|exp)|'
         . 'protect_code|^confirmation$|password|token|secret|card|iban/i';
+    /** Free text and gift messages: names and phone numbers hide in them. */
+    private const EXTRA_PATTERN = '/(^|_)comment$|^(sender|recipient)$|^message$|additional_info|additional_information/i';
     private const EMAIL_PATTERN = '/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i';
+
+    /** Whether a field name holds personal data (also used to refuse filtering and sorting on it). */
+    public static function isPersonal(string $field): bool
+    {
+        return (bool)preg_match(self::KEY_PATTERN, $field) || (bool)preg_match(self::EXTRA_PATTERN, $field);
+    }
 
     /**
      * Scrubs any decoded value (an API response, tool arguments, a string) for a reader without the personal-data permission.
      */
     public function scrub(mixed $value, ?string $key = null): mixed
     {
+        if ($key !== null && self::isPersonal($key) && !is_array($value)) {
+            return '[redacted]';
+        }
         if ($key !== null && preg_match(self::KEY_PATTERN, $key)) {
             return '[redacted]';
         }
-        if (is_array($value) && is_string($value['attribute_code'] ?? null) && array_key_exists('value', $value)
-            && preg_match(self::KEY_PATTERN, $value['attribute_code'])
-        ) {
-            $value['value'] = '[redacted]';
+        foreach (['attribute_code', 'key'] as $nameKey) {
+            if (is_array($value) && is_string($value[$nameKey] ?? null) && array_key_exists('value', $value) && self::isPersonal($value[$nameKey])) {
+                $value['value'] = '[redacted]';
+            }
         }
         return match (true) {
             is_string($value) => preg_replace(self::EMAIL_PATTERN, '[email]', $value),

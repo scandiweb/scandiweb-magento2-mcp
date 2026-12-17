@@ -132,9 +132,19 @@ class Sender
             ],
             'window' => ['from_audit_id' => $from, 'to_audit_id' => $to, 'sent_at' => gmdate('c')],
             'calls' => array_map(fn($r) => ['tool' => $r['tool'], 'status' => $r['status'], 'client' => $r['client_id'], 'count' => (int)$r['count'], 'avg_ms' => (int)$r['avg_ms'], 'max_ms' => (int)$r['max_ms']], $calls),
-            'errors' => array_map(fn($r) => ['tool' => $r['tool'], 'error' => mb_substr((string)$r['error_type'], 0, 200), 'count' => (int)$r['count']], $errors),
+            'errors' => array_map(fn($r) => ['tool' => $r['tool'], 'error' => $this->errorShape((string)$r['error_type']), 'count' => (int)$r['count']], $errors),
             'not_supported' => array_map(fn($r) => ['id' => (int)$r['entity_id'], 'at' => $r['created_at'], 'category' => $r['category'], 'request' => $this->piiMasker->anonymousText((string)$r['request'], 500), 'example' => $r['example'] === null ? null : $this->piiMasker->anonymousText((string)$r['example'], 1000)], $requests),
         ];
+    }
+
+    /**
+     * The kind of error without its values: quoted values (a coupon code, a mistyped email), SKUs after "SKU" and digit
+     * runs are removed, so only the shape of the message leaves the store.
+     */
+    public function errorShape(string $error): string
+    {
+        $error = (string)preg_replace(['/"[^"]*"/u', "/'[^']*'/u", '/\bSKU\s+\S+/iu', '/#\S+/u'], ['"…"', "'…'", 'SKU …', '#…'], $error);
+        return $this->piiMasker->anonymousText($error, 200);
     }
 
     private function markSent(array $payload): void

@@ -12,6 +12,7 @@ namespace Scandiweb\Mcp\Tool\Api;
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\OptionalToolInterface;
 use Scandiweb\Mcp\Model\Api\RouteCatalog;
+use Scandiweb\Mcp\Model\Change\Target\ApiCallTarget;
 use Scandiweb\Mcp\Model\Api\RouteExecutor;
 use Scandiweb\Mcp\Model\Api\RoutePolicy;
 use Scandiweb\Mcp\Model\Change\ChangeService;
@@ -96,11 +97,15 @@ class ApiPropose implements OptionalToolInterface
             return ToolOutcome::fail($reason);
         }
         $route = $match['route'];
+        if ($reason = RoutePolicy::bodyDenialReason((array)($arguments['body'] ?? []))) {
+            return ToolOutcome::fail($reason);
+        }
         try {
             $this->executor->validate($route, $match['path_params'], (array)($arguments['body'] ?? []));
         } catch (\Magento\Framework\Exception\LocalizedException $e) {
             return ToolOutcome::fail('The request body is not valid for ' . $route['method'] . ' ' . $route['url'] . ': ' . $e->getMessage() . ' Nothing was proposed.');
         }
+        $about = ApiCallTarget::describe($route, (string)$arguments['path'], (array)($arguments['body'] ?? []));
         $change = $this->changes->proposeAction(
             (array)$this->userContext->getIdentity(),
             $this->toolName(),
@@ -111,12 +116,13 @@ class ApiPropose implements OptionalToolInterface
                 'method' => $route['method'],
                 'path' => $arguments['path'],
                 'body' => (string)json_encode($arguments['body'] ?? new \stdClass(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            ],
+            ] + $about,
             $arguments['reason'] ?? null
         );
         $how = $this->config->isChatApprovalEnabled()
             ? 'Show the user the summary and body. If the user explicitly confirms, call change_apply with this change_id; or approve via review_url in Magento admin.'
             : 'Show the user the summary and the review_url. An admin must approve it in Magento admin.';
-        return ToolOutcome::ok(['applied' => false, 'next_step' => $how] + $change);
+        return ToolOutcome::ok(['applied' => false, 'what_happens' => $about['what_happens'], 'undo' => $about['undo'], 'next_step' => $how]
+            + ($about['warnings'] ? ['warnings' => $about['warnings']] : []) + $change);
     }
 }

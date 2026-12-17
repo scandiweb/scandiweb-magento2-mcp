@@ -75,7 +75,8 @@ class ProductTargetCheckTest extends TestCase
             $scope,
             $this->pageCache,
             $this->productIndex ??= $this->createMock(\Scandiweb\Mcp\Model\Catalog\ProductIndex::class),
-            $this->attributeCollectionFactory()
+            $this->attributeCollectionFactory(),
+            $this->taxClasses()
         );
     }
 
@@ -101,6 +102,24 @@ class ProductTargetCheckTest extends TestCase
         $this->assertSame(['gender' => 'Women', 'name' => 'A'], $kept);
         $this->assertSame(['hero_layout' => 'system/design attribute', 'nope' => 'no such product attribute'], $skipped);
         $this->assertSame('5', $target->validateValue('gender', 'women'));
+    }
+
+    private function taxClasses(): \Magento\Tax\Model\TaxClass\Source\Product
+    {
+        $source = $this->createMock(\Magento\Tax\Model\TaxClass\Source\Product::class);
+        $source->method('getAllOptions')->willReturn([['value' => '0', 'label' => 'None'], ['value' => '2', 'label' => 'Taxable Goods']]);
+        return $source;
+    }
+
+    public function testWeightNewDatesAndTaxClassByName(): void
+    {
+        $target = $this->target();
+        $this->assertSame('2', $target->validateValue('tax_class_id', 'taxable goods'));
+        $this->assertSame('0', $target->validateValue('tax_class_id', 0));
+        $target->apply('A', null, ['weight' => 1.5, 'news_from_date' => '2026-12-20', 'tax_class_id' => '0']);
+        $this->assertSame([[[5], ['weight' => 1.5, 'news_from_date' => '2026-12-20', 'tax_class_id' => '0'], 0]], $this->updates);
+        $this->expectException(LocalizedException::class);
+        $target->validateValue('tax_class_id', 'Luxury');
     }
 
     /** @var string[] user-defined attribute codes the fake store has */

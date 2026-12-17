@@ -20,10 +20,12 @@ class AdminUserChecker
     public function isActive(int $userId): bool
     {
         $connection = $this->resource->getConnection();
+        // A locked admin (too many failed logins, or locked by another admin) may not use the connector either.
         return (int)$connection->fetchOne(
             $connection->select()
                 ->from($this->resource->getTableName('admin_user'), ['is_active'])
                 ->where('user_id = ?', $userId)
+                ->where('lock_expires IS NULL OR lock_expires < UTC_TIMESTAMP()')
         ) === 1;
     }
 }

@@ -26,9 +26,9 @@ class OrderActionPropose implements RoleScopedToolInterface
         'hold' => ['sales_order_hold', 'Put an order on hold while something is checked. Revertible: revert releases the hold.'],
         'unhold' => ['sales_order_unhold', 'Release an order from hold. Revertible: revert puts it on hold again.'],
         'cancel' => ['sales_order_cancel', 'Cancel an order that is not fully invoiced. Cannot be undone.'],
-        'comment' => ['sales_order_comment_add', 'Add a comment to the order history, optionally emailing it to the customer. Cannot be undone.'],
+        'comment' => ['sales_order_comment_add', 'Add a comment to the order history and/or change the order status (within the order\'s current state), optionally emailing the customer. Cannot be undone; to go back, propose the previous status.'],
         'email' => ['sales_order_email_resend', 'Send the order confirmation email to the customer again. Cannot be undone.'],
-        'invoice' => ['sales_order_invoice_create', 'Invoice everything not invoiced yet. The payment is recorded as received offline; no card or gateway is charged. Cannot be undone.'],
+        'invoice' => ['sales_order_invoice_create', 'Invoice everything not invoiced yet, or only the listed items (items[]). The payment is recorded as received offline; no card or gateway is charged. Cannot be undone.'],
         'ship' => ['sales_order_shipment_create', 'Create a shipment for all remaining items or the listed ones, optionally with tracking numbers. Cannot be undone.'],
         'track' => ['sales_shipment_track_add', 'Add a tracking number to an existing shipment of an order. Cannot be undone.'],
         'creditmemo' => ['sales_order_creditmemo_create', 'Create an offline credit memo (refund) for all refundable items or the listed ones. Records the refund in Magento only; no money is returned through the payment gateway. Cannot be undone.'],
@@ -76,10 +76,11 @@ class OrderActionPropose implements RoleScopedToolInterface
             'number' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255],
         ];
         $properties = match ($this->action) {
-            'comment' => ['comment' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 5000],
+            'comment' => ['comment' => ['type' => 'string', 'maxLength' => 5000],
+                'status' => ['type' => 'string', 'maxLength' => 64, 'description' => 'New order status (code or label), one of the statuses of the order\'s current state, like the admin "Status" dropdown. Optional.'],
                 'visible_on_front' => ['type' => 'boolean', 'description' => 'Show it to the customer in their account. Default false.']] + $notify,
             'email' => [],
-            'invoice' => $notify,
+            'invoice' => $items + $notify,
             'ship' => $items + ['source_code' => ['type' => 'string', 'maxLength' => 255,
                 'description' => 'Multi-Source Inventory: the source (warehouse) that ships and is deducted. Needed when the order\'s stock has several sources; the error lists them.'],
                 'tracks' => ['type' => 'array', 'maxItems' => 20, 'items' => ['type' => 'object', 'properties' => $track,
@@ -87,6 +88,8 @@ class OrderActionPropose implements RoleScopedToolInterface
             'track' => ['shipment' => ['type' => 'string', 'maxLength' => 50, 'description' => 'Shipment number; needed only when the order has several.']] + $track,
             'creditmemo' => $items + ['shipping_amount' => ['type' => 'number', 'minimum' => 0,
                 'description' => 'Shipping to refund. Default: all remaining shipping for a full refund, 0 when items are listed.'],
+                'adjustment_refund' => ['type' => 'number', 'minimum' => 0, 'description' => 'Extra amount refunded on top (admin "Adjustment Refund").'],
+                'adjustment_fee' => ['type' => 'number', 'minimum' => 0, 'description' => 'Amount kept back from the refund (admin "Adjustment Fee").'],
                 'return_to_stock' => ['type' => 'boolean',
                 'description' => 'Put the refunded items back in stock. Default: the store setting "Automatically Return Credit Memo Item to Stock".']] + $notify,
             default => [],
@@ -98,7 +101,6 @@ class OrderActionPropose implements RoleScopedToolInterface
                 + $properties
                 + ['reason' => ['type' => 'string', 'maxLength' => 2000, 'description' => 'Why, in one sentence. Shown to the approving admin.']],
             'required' => array_merge(['increment_id'], match ($this->action) {
-                'comment' => ['comment'],
                 'track' => ['number'],
                 default => [],
             }),

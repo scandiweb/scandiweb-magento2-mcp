@@ -52,7 +52,8 @@ class View extends AbstractChange implements HttpGetActionInterface, HttpPostAct
         if ($change === null || !$this->changes->isVisibleTo($change, (int)$this->authSession->getUser()->getId())) {
             return $this->page('Not found', '<h1>Change not found</h1>');
         }
-        $isAction = isset($change['after_values']['what_happens']);
+        $change = $this->changes->forViewer($change);
+        $isAction = isset($change['after_values']['what_happens']) && $change['target_type'] !== 'api_call';
         $isBatch = !empty($change['after_values']['batch']);
         $diff = '';
         $inherits = $change['target_type'] === 'category' && $change['store_id'];
@@ -102,6 +103,7 @@ class View extends AbstractChange implements HttpGetActionInterface, HttpPostAct
             . ($isBatch ? $this->batchBlock($change, $uuid) : '')
             . ($isAction || $isBatch ? '' : ($change['target_type'] === 'api_call'
                 ? '<p><b>This is a REST API call.</b> It runs as the approving admin, with the route\'s own permission. There is no automatic undo.</p>'
+                    . $this->apiBlock($change['after_values'])
                     . '<table><tr><th style="width:18%">Call</th><td><b>' . $this->e($change['after_values']['method'] ?? '') . ' ' . $this->e($change['after_values']['path'] ?? '') . '</b></td></tr>'
                     . '<tr><th>Body</th><td><div class="pre">' . $this->e($change['after_values']['body'] ?? '') . '</div></td></tr>'
                     . (!empty($change['result']) ? '<tr><th>Result</th><td><div class="pre">' . $this->e($change['result']) . '</div></td></tr>' : '') . '</table>'
@@ -201,6 +203,20 @@ class View extends AbstractChange implements HttpGetActionInterface, HttpPostAct
     private function value(mixed $value, bool $inherits): string
     {
         return $inherits && ($value === null || $value === '') ? '<i style="color:#666">Use Default Value (All Store Views)</i>' : $this->e($value);
+    }
+
+    /** What a REST call will do and its warnings (proposals made before 2.4 have neither). */
+    private function apiBlock(array $v): string
+    {
+        $html = '';
+        foreach ((array)($v['warnings'] ?? []) as $w) {
+            $html .= '<p style="color:#a00;font-weight:bold">' . $this->e($w) . '</p>';
+        }
+        $lines = '';
+        foreach ((array)($v['what_happens'] ?? []) as $line) {
+            $lines .= '<li>' . $this->e($line) . '</li>';
+        }
+        return $html . ($lines ? '<ul>' . $lines . '</ul>' : '');
     }
 
     /**

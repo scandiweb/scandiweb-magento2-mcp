@@ -18,8 +18,10 @@ use Scandiweb\Mcp\Model\Content\HyvaTree;
 
 class HyvaCmsGet implements RequirementsAwareToolInterface
 {
-    public function __construct(private readonly HyvaCms $hyva)
-    {
+    public function __construct(
+        private readonly HyvaCms $hyva,
+        private readonly \Magento\Framework\AuthorizationInterface $authorization
+    ) {
     }
 
     public function toolName(): string
@@ -77,6 +79,10 @@ class HyvaCmsGet implements RequirementsAwareToolInterface
     public function invoke(array $arguments): ToolOutcome
     {
         $type = (string)$arguments['entity_type'];
+        // The tool's own ACL is the parent "Content" node, which any CMS-adjacent role holds; reading needs the page/block right.
+        if (!$this->authorization->isAllowed($type === 'page' ? 'Magento_Cms::page' : 'Magento_Cms::block')) {
+            return ToolOutcome::fail(sprintf('Reading CMS %ss needs the %s permission.', $type, $type === 'page' ? 'Magento_Cms::page' : 'Magento_Cms::block'));
+        }
         if (empty($arguments['entity_id']) && empty($arguments['identifier'])) {
             return ToolOutcome::fail('Give entity_id or identifier.');
         }

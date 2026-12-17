@@ -99,6 +99,10 @@
                 <item name="cms_block_delete" xsi:type="object">Scandiweb\Mcp\Tool\Cms\BlockDelete</item>
                 <item name="catalog_category_delete" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryDelete</item>
                 <item name="catalog_category_image" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryImage</item>
+                <item name="customer_update" xsi:type="object">Scandiweb\Mcp\Tool\Customer\CustomerUpdate</item>
+                <item name="customer_address_update" xsi:type="object">Scandiweb\Mcp\Tool\Customer\CustomerAddressUpdate</item>
+                <item name="customer_create" xsi:type="object">Scandiweb\Mcp\Tool\Customer\CustomerCreate</item>
+                <item name="customer_address_add" xsi:type="object">Scandiweb\Mcp\Tool\Customer\CustomerAddressAdd</item>
                 <item name="catalog_product_create" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductCreate</item>
                 <item name="catalog_product_duplicate" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductDuplicate</item>
                 <item name="catalog_product_delete" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductDelete</item>
@@ -173,6 +177,9 @@
             <argument name="logger" xsi:type="object">Scandiweb\Mcp\Logger</argument>
         </arguments>
     </type>
+    <type name="Magento\Integration\Api\AdminTokenServiceInterface">
+        <plugin name="scandiweb_mcp_revoke_tokens" type="Scandiweb\Mcp\Plugin\User\RevokeMcpTokens"/>
+    </type>
     <type name="Scandiweb\Mcp\Model\Change\TargetPool">
         <arguments>
             <argument name="targets" xsi:type="array">
@@ -201,6 +208,10 @@
                 <item name="cms_block_delete" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsBlockDelete</item>
                 <item name="category_delete" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CategoryDeleteTarget</item>
                 <item name="category_image" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CategoryImageTarget</item>
+                <item name="customer" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CustomerTarget</item>
+                <item name="customer_address" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CustomerAddressTarget</item>
+                <item name="customer_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CustomerCreateTarget</item>
+                <item name="customer_address_add" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CustomerAddressAddTarget</item>
                 <item name="product_create" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductCreateTarget</item>
                 <item name="product_delete" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductDeleteTarget</item>
                 <item name="product_categories" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductCategoriesTarget</item>
@@ -343,6 +354,17 @@
             <argument name="target" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsBlockDelete</argument>
         </arguments>
     </type>
+    <virtualType name="Scandiweb\Mcp\Model\Change\Target\CustomerAddressAddTarget" type="Scandiweb\Mcp\Model\Change\Target\CustomerCreateTarget">
+        <arguments>
+            <argument name="kind" xsi:type="string">address</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Scandiweb\Mcp\Tool\Customer\CustomerAddressAdd" type="Scandiweb\Mcp\Tool\Customer\CustomerCreate">
+        <arguments>
+            <argument name="target" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CustomerAddressAddTarget</argument>
+            <argument name="name" xsi:type="string">customer_address_add</argument>
+        </arguments>
+    </virtualType>
     <type name="Scandiweb\Mcp\Tool\Cms\PageCreate">
         <arguments>
             <argument name="target" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsPageCreate</argument>

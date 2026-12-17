@@ -14,7 +14,8 @@ use Magento\Framework\Setup\Patch\DataPatchInterface;
 
 /**
  * 2.1: the REST bridge is on by default and its settings left the admin page. A value saved under the old,
- * visible "off" default would otherwise keep it off with no way to change it there, so upgrading clears it once.
+ * visible "off" default would otherwise keep it off with no way to change it there, so upgrading clears a saved "off" and an
+ * empty route list once. A store that wrote its own route list keeps both settings as they are.
  * Owner choices that are still on the page (connections, proposals, chat approval) are left as saved.
  */
 class ApplyRestBridgeDefault implements DataPatchInterface
@@ -27,10 +28,16 @@ class ApplyRestBridgeDefault implements DataPatchInterface
 
     public function apply(): self
     {
-        $this->resource->getConnection()->delete(
-            $this->resource->getTableName('core_config_data'),
-            ['path IN (?)' => self::PATHS]
-        );
+        $connection = $this->resource->getConnection();
+        $table = $this->resource->getTableName('core_config_data');
+        // A route list someone wrote is a deliberate choice: then the bridge is left exactly as saved.
+        $customised = (int)$connection->fetchOne($connection->select()->from($table, ['COUNT(*)'])
+            ->where('path = ?', self::PATHS[1])->where("TRIM(IFNULL(value, '')) <> ''")->where("TRIM(value) <> '* *'"));
+        if ($customised > 0) {
+            return $this;
+        }
+        $connection->delete($table, ['path = ?' => self::PATHS[0], 'value = ?' => '0']);
+        $connection->delete($table, ['path = ?' => self::PATHS[1], "TRIM(IFNULL(value, '')) = ''"]);
         return $this;
     }
 

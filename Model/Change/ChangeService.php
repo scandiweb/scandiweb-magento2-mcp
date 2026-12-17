@@ -684,13 +684,19 @@ class ChangeService
     /** Whether an admin limited by role scopes may see this change at all (admin grid and review page). */
     public function isVisibleTo(array $change, int $adminId): bool
     {
-        $scope = $this->adminScope->forAdmin($adminId);
-        if (!$scope->isRestricted()) {
-            return true;
-        }
         $target = $this->targets->get($change['target_type']);
         if ($target === null) {
             return false;
+        }
+        // Seeing a change (with its before/after values) needs the same rights as approving it.
+        try {
+            $this->assertAllowed($target, (array)$change['after_values'], (string)$change['target_ref']);
+        } catch (LocalizedException) {
+            return false;
+        }
+        $scope = $this->adminScope->forAdmin($adminId);
+        if (!$scope->isRestricted()) {
+            return true;
         }
         try {
             $this->assertChangeInScope($target, $change, $scope);
@@ -698,6 +704,27 @@ class ChangeService
         } catch (LocalizedException) {
             return false;
         }
+    }
+
+    /**
+     * The change as the current viewer may see it: personal data of customers and REST results are masked for a role
+     * without the personal-data permission.
+     */
+    public function forViewer(array $change): array
+    {
+        if ($this->authorization->isAllowed(\Scandiweb\Mcp\Model\Tool\PiiMasker::RESOURCE)
+            || !(str_starts_with((string)$change['target_type'], 'customer') || $change['target_type'] === 'api_call')) {
+            return $change;
+        }
+        foreach (['before_values', 'after_values'] as $key) {
+            $change[$key] = (array)$this->scrubber->scrub((array)$change[$key]);
+        }
+        if (!empty($change['result'])) {
+            $decoded = json_decode((string)$change['result'], true);
+            $change['result'] = (string)json_encode($this->scrubber->scrub($decoded), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+        $change['target_label'] = (string)$this->scrubber->scrub((string)$change['target_label']);
+        return $change;
     }
 
     private function assertScope(TargetInterface $target, RoleScope $scope, string $ref, ?int $storeId, array $values): void

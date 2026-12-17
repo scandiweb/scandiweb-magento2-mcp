@@ -46,7 +46,7 @@ class OptionalModuleToolsTest extends TestCase
         $hyva = new HyvaCms($this->modules(false), $om, $this->createMock(PageRepositoryInterface::class),
             $this->createMock(BlockRepositoryInterface::class), $this->createMock(SearchCriteriaBuilder::class));
         $environment = $this->modules(false);
-        $this->assertSame('Not supported in this store: needs Hyvä CMS (Hyva_CmsMagento).', $environment->unmetReason((new HyvaCmsGet($hyva))->requirements()));
+        $this->assertSame('Not supported in this store: needs Hyvä CMS (Hyva_CmsMagento).', $environment->unmetReason((new HyvaCmsGet($hyva, $this->createMock(\Magento\Framework\AuthorizationInterface::class)))->requirements()));
         $this->assertSame('Not supported in this store: needs Hyvä CMS (Hyva_CmsMagento).', $hyva->unavailableReason());
         $this->expectExceptionMessage('needs Hyvä CMS');
         $hyva->companion('page', 1);

@@ -91,6 +91,9 @@ class ApiGet implements OptionalToolInterface
         if ($reason = $this->policy->denialReason($match['route'])) {
             return ToolOutcome::fail($reason);
         }
+        if (!$this->piiMasker->canSeePii() && ($field = self::personalFilter((array)($arguments['query'] ?? [])))) {
+            return ToolOutcome::fail(sprintf('Filtering or sorting by "%s" needs the role permission to see personal data; the values would be masked anyway.', $field));
+        }
         $output = $this->executor->execute($match['route'], $match['path_params'], (array)($arguments['query'] ?? []));
         if (!$this->piiMasker->canSeePii()) {
             $output = $this->scrubber->scrub($output);
@@ -104,5 +107,33 @@ class ApiGet implements OptionalToolInterface
             'pii_redacted' => !$this->piiMasker->canSeePii(),
             'result' => $output,
         ]);
+    }
+
+    /**
+     * A filter, sort or parameter on personal data: masked values could otherwise be rebuilt from counts (email "a%", "ab%"…).
+     */
+    public static function personalFilter(array $query): ?string
+    {
+        foreach ($query as $name => $value) {
+            if ($name !== 'searchCriteria' && \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber::isPersonal((string)$name)) {
+                return (string)$name;
+            }
+        }
+        $criteria = (array)($query['searchCriteria'] ?? []);
+        foreach ((array)($criteria['filterGroups'] ?? $criteria['filter_groups'] ?? []) as $group) {
+            foreach ((array)($group['filters'] ?? []) as $filter) {
+                $field = (string)($filter['field'] ?? '');
+                if ($field !== '' && \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber::isPersonal($field)) {
+                    return $field;
+                }
+            }
+        }
+        foreach ((array)($criteria['sortOrders'] ?? $criteria['sort_orders'] ?? []) as $sort) {
+            $field = (string)($sort['field'] ?? '');
+            if ($field !== '' && \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber::isPersonal($field)) {
+                return $field;
+            }
+        }
+        return null;
     }
 }

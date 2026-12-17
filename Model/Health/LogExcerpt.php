@@ -84,7 +84,7 @@ class LogExcerpt
         if ($start > 0 && ($nl = strpos($chunk, "\n")) !== false) {
             $chunk = substr($chunk, $nl + 1);
         }
-        $picked = self::select($chunk, $lines, $contains, $sinceTs, fn(string $l) => $this->masker->text($l));
+        $picked = self::select($chunk, $lines, $contains, $sinceTs, fn(string $l) => $this->masker->comment($l));
         return [
             'file' => $name,
             'exists' => true,

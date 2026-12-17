@@ -38,7 +38,7 @@ class SingleStoreView
 
     public static function warning(int $storeId): string
     {
-        return sprintf('This store has only one store view, so Magento keeps one value for All Store Views (the admin has no store switcher either). '
-            . 'store_id %d was proposed as All Store Views.', $storeId);
+        return sprintf('This store has only one store view, so Magento saves catalog values for All Store Views (a store-view value would '
+            . 'overwrite All Store Views anyway). store_id %d was proposed as All Store Views.', $storeId);
     }
 }

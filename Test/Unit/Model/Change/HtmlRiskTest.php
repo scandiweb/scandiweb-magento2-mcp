@@ -57,4 +57,11 @@ class HtmlRiskTest extends TestCase
         $this->assertSame(['a javascript: link'], HtmlRisk::scan('<a href="javascript:steal()">x</a>', '<a href="javascript:void(0)">x</a>'));
         $this->assertSame([], HtmlRisk::scan("<p>New text</p><script  src=\"https://cdn.test/a.js\"></script>\n<button onclick=\"track(1)\">Buy</button>", $before));
     }
+
+    public function testMagentoDirectivesAndPageLinksAreFlaggedButPageBuilderStylesAreNot(): void
+    {
+        $found = HtmlRisk::scan('<p>x</p>{{block class="Any\\Block" template="x.phtml"}}<base href="https://evil.test/"><style>body{display:none}</style>');
+        $this->assertCount(3, $found);
+        $this->assertSame([], HtmlRisk::scan('<style>#html-body [data-pb-style=AB12]{display:flex}</style><div data-pb-style="AB12">x</div>'));
+    }
 }

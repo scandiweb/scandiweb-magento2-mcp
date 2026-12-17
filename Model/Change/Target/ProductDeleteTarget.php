@@ -84,6 +84,11 @@ class ProductDeleteTarget implements PreparingTargetInterface
         if ($parents = $this->relation->getRelationsByChildren([(int)$product->getId()])[(int)$product->getId()] ?? []) {
             $warnings[] = sprintf('It is a child of %d other product(s) (configurable, bundle or grouped, ids %s); they lose this option.', count(array_unique($parents)), implode(', ', array_unique($parents)));
         }
+        if ($product->getTypeId() === 'configurable') {
+            $children = (array)$product->getTypeInstance()->getChildrenIds((int)$product->getId());
+            $count = count(array_unique(array_merge([], ...array_values($children))));
+            $warnings[] = sprintf('It is a configurable product with %d variants. The variants are NOT deleted with it: they stay as separate, not visible products. Delete them separately if they should go too.', $count);
+        }
         if ((int)$product->getStatus() === 1) {
             $warnings[] = 'It is enabled, so customers can buy it now. Disabling it (catalog_product_update enabled=false) is reversible; deleting is not.';
         }

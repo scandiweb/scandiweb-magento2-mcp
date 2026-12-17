@@ -22,7 +22,7 @@ class ProductAttributeRules
         'sku', 'type_id', 'attribute_set_id', 'has_options', 'required_options', 'options_container',
         'url_key', 'url_path', 'custom_layout', 'custom_layout_update', 'custom_layout_update_file', 'page_layout',
         'custom_design', 'custom_design_from', 'custom_design_to', 'image', 'small_image', 'thumbnail', 'swatch_image',
-        'media_gallery', 'gallery', 'category_ids', 'quantity_and_stock_status', 'tax_class_id', 'msrp_display_actual_price_type',
+        'media_gallery', 'gallery', 'category_ids', 'quantity_and_stock_status', 'msrp_display_actual_price_type',
         'links_purchased_separately', 'samples_title', 'links_title', 'price_type', 'sku_type', 'weight_type', 'price_view', 'shipment_type',
     ];
 

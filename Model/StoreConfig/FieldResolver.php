@@ -21,7 +21,12 @@ use Magento\Framework\App\Config\ScopeCodeResolver;
  */
 class FieldResolver
 {
-    private const BLOCKED_SECTIONS = ['scandiweb_mcp', 'admin', 'web', 'dev', 'system', 'oauth', 'webapi', 'twofactorauth', 'crontab', 'cron', 'security'];
+    private const BLOCKED_SECTIONS = ['scandiweb_mcp', 'admin', 'web', 'dev', 'system', 'oauth', 'webapi', 'twofactorauth', 'crontab', 'cron', 'security',
+        'trans_email', 'contact', 'smtp'];
+    /** In payment and shipping sections only these fields: where money goes (bank details, gateway mode, URLs) stays in the admin. */
+    private const MONEY_SECTIONS = ['payment', 'carriers'];
+    private const MONEY_WRITABLE_FIELDS = ['title', 'name', 'active', 'sort_order', 'min_order_total', 'max_order_total', 'price', 'handling_fee',
+        'free_shipping_subtotal', 'showmethod', 'specificerrmsg'];
     private const WRITABLE_TYPES = ['select', 'text', 'textarea'];
 
     /**
@@ -70,8 +75,13 @@ class FieldResolver
             || (bool)preg_match('/pass(word)?|secret|token|api_?key|private_?key|signature/i', $path);
 
         $whyNot = null;
-        if (in_array($section, self::BLOCKED_SECTIONS, true)) {
+        $field = explode('/', $path)[2];
+        if (in_array($section, self::BLOCKED_SECTIONS, true) || preg_match('/smtp|mailer/i', $section)) {
             $whyNot = 'This section is never changeable through the AI connector.';
+        } elseif (in_array($section, self::MONEY_SECTIONS, true) && !in_array($field, self::MONEY_WRITABLE_FIELDS, true)) {
+            $whyNot = 'Payment and shipping settings that decide where money goes (instructions, payee, account, gateway mode, URLs) are changed in the admin only.';
+        } elseif (preg_match('/(^|_)copy_(to|method)$|(^|_)(recipient|sender)_?email$|^identity$/', $field)) {
+            $whyNot = 'Who receives store emails is changed in the admin only.';
         } elseif ($sensitive) {
             $whyNot = 'Secret or sensitive setting.';
         } elseif (!in_array($type, self::WRITABLE_TYPES, true)) {

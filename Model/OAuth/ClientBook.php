@@ -99,6 +99,10 @@ class ClientBook
         if ($clientId === '' || strlen($clientId) > self::MAX_ID_LENGTH) {
             return null;
         }
+        // Mirrored metadata-URL clients stop working when sign-in by metadata URL is switched off.
+        if (str_starts_with($clientId, 'cimd-') && !$this->cimd->isEnabled()) {
+            return null;
+        }
         $connection = $this->resource->getConnection();
         $row = $connection->fetchRow($connection->select()->from($this->table())->where('client_id = ?', $clientId));
         return $row ? $this->hydrate($row) : null;

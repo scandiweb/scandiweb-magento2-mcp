@@ -68,12 +68,13 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
         $this->pending->delete($id);
 
         $params = ['state' => $request['state'] ?: null, 'iss' => $this->urls->getIssuer()];
-        if ($this->getRequest()->getPost('decision') === 'approve') {
+        $decision = (string)$this->getRequest()->getPost('decision');
+        if ($decision === 'approve' || $decision === 'approve_read') {
             $params['code'] = $this->authCodes->create(
                 $request['client_id'],
                 (int)$this->authSession->getUser()->getId(),
                 $request['redirect_uri'],
-                $request['scope'],
+                $decision === 'approve_read' ? 'mcp:read' : $request['scope'],
                 $request['code_challenge']
             );
         } else {
@@ -89,6 +90,11 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
         $user = $this->authSession->getUser();
         $role = $user->getRole() ? (string)$user->getRole()->getRoleName() : '';
         $host = (string)parse_url($request['redirect_uri'], PHP_URL_HOST);
+        // Look-alike letters (Cyrillic "с" in "сlaude.ai") show as the real name; the punycode form shows the difference.
+        $ascii = function_exists('idn_to_ascii') ? (string)(idn_to_ascii($host, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46) ?: $host) : $host;
+        $lookAlike = $ascii !== $host || preg_match('/[^\x20-\x7e]/', $host);
+        $selfRegistered = str_starts_with((string)$request['client_id'], 'smcp-dcr-');
+        $wantsWrite = in_array('mcp:write', explode(' ', $request['scope']), true);
         $scopes = array_map(
             fn(string $s) => $s === 'mcp:write' ? 'read <b>and change</b> store data' : 'read store data',
             explode(' ', $request['scope'])
@@ -98,14 +104,17 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
         return '<p style="color:#666;margin:0">Scandiweb AI Connector for Magento</p><h1>Connect an AI assistant?</h1>'
             . '<p><b>' . $e($request['client_name']) . '</b> wants to ' . implode(', ', $scopes) . ' as you.</p>'
             . '<table style="border-collapse:collapse">'
-            . '<tr><td style="padding:4px 12px 4px 0;color:#666">Access is sent to</td><td><b>' . $e($host) . '</b></td></tr>'
+            . '<tr><td style="padding:4px 12px 4px 0;color:#666">Access is sent to</td><td><b>' . $e($ascii) . '</b>'
+            . ($lookAlike ? ' <span style="color:#a00;font-weight:bold">(written with non-Latin letters as "' . $e($host) . '": this is NOT the site it looks like)</span>' : '') . '</td></tr>'
             . '<tr><td style="padding:4px 12px 4px 0;color:#666">Acting as</td><td>' . $e($user->getUserName()) . ($role !== '' ? ' (role: ' . $e($role) . ')' : '') . '</td></tr>'
             . '</table>'
             . '<p style="color:#666">The assistant can only do what your admin role allows. Every action is logged. You can revoke access at any time.</p>'
-            . '<p style="color:#a00">Only continue if you started this connection yourself and recognise <b>' . $e($host) . '</b>.</p>'
+            . '<p style="color:#a00">Only continue if you started this connection yourself and recognise <b>' . $e($ascii) . '</b>.</p>'
+            . ($selfRegistered ? '<p style="color:#a00">This app registered itself with your store a moment ago. If someone sent you this link, choose Deny.</p>' : '')
             . '<form method="post" action="?request=' . $e($id) . '">'
             . '<input type="hidden" name="form_key" value="' . $e($this->formKey->getFormKey()) . '">'
             . '<button name="decision" value="approve" type="submit" style="padding:8px 20px;margin-right:8px">Allow</button>'
+            . ($wantsWrite ? '<button name="decision" value="approve_read" type="submit" style="padding:8px 20px;margin-right:8px">Allow read-only</button>' : '')
             . '<button name="decision" value="deny" type="submit" style="padding:8px 20px">Deny</button>'
             . '</form>';
     }

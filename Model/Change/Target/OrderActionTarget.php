@@ -93,7 +93,8 @@ class OrderActionTarget implements RevertibleActionTargetInterface
         private readonly ShipmentCreationArgumentsInterfaceFactory $shipmentArgumentsFactory,
         private readonly ShipmentCreationArgumentsExtensionInterfaceFactory $shipmentArgumentsExtensionFactory,
         private readonly CreditmemoCreationArgumentsExtensionInterfaceFactory $creditmemoArgumentsExtensionFactory,
-        private readonly ModuleManager $moduleManager
+        private readonly ModuleManager $moduleManager,
+        private readonly \Magento\Sales\Model\Order\Email\Sender\OrderCommentSender $commentSender
     ) {
     }
 
@@ -188,12 +189,18 @@ class OrderActionTarget implements RevertibleActionTargetInterface
                 break;
             case 'comment':
                 $comment = trim(strip_tags((string)($params['comment'] ?? '')));
-                if ($comment === '') {
-                    throw new LocalizedException(__('The comment is empty.'));
+                $status = $this->status($order, (string)($params['status'] ?? ''));
+                if ($comment === '' && $status === null) {
+                    throw new LocalizedException(__('Give a comment, a new status, or both.'));
                 }
                 $clean['comment'] = $comment;
                 $clean['visible_on_front'] = !empty($params['visible_on_front']);
-                $lines[] = 'Adds this comment to the order history: "' . $comment . '"';
+                if ($status !== null) {
+                    $clean['status'] = $status;
+                    $lines[] = sprintf('Changes the order status from "%s" to "%s" (the order state "%s" stays).', $order->getStatusLabel() ?: $order->getStatus(),
+                        $order->getConfig()->getStatusLabel($status) ?: $status, $order->getState());
+                }
+                $lines[] = $comment !== '' ? 'Adds this comment to the order history: "' . $comment . '"' : 'Adds a history entry without a comment.';
                 $lines[] = $clean['visible_on_front'] ? 'The customer can see it in their account.' : 'Not shown to the customer in their account.';
                 if ($notify) {
                     $this->assertEmailEnabled($order, 'sales_email/order_comment/enabled', 'Order comment emails');
@@ -206,14 +213,14 @@ class OrderActionTarget implements RevertibleActionTargetInterface
                 $clean = [];
                 break;
             case 'invoice':
-                $items = [];
-                foreach ($order->getAllVisibleItems() as $item) {
-                    if ((float)$item->getQtyToInvoice() > 0) {
-                        $items[] = sprintf('%s × %s', $item->getSku(), $this->qty($item->getQtyToInvoice()));
-                    }
+                [$qtys, $described] = $this->resolveItems($order, (array)($params['items'] ?? []), 'invoice');
+                $clean['items'] = $qtys;
+                $lines[] = $qtys ? 'Creates an invoice for: ' . $described . '.' : 'Creates one invoice for everything not invoiced yet: ' . $described . '.';
+                if (!$qtys) {
+                    $lines[] = sprintf('Amount: about %s %s.', $this->money((float)$order->getGrandTotal() - (float)$order->getTotalInvoiced()), $currency);
+                } else {
+                    $lines[] = 'Shipping, tax and discounts are split by Magento as in the admin "Invoice" page for these quantities.';
                 }
-                $lines[] = 'Creates one invoice for everything not invoiced yet: ' . implode(', ', $items) . '.';
-                $lines[] = sprintf('Amount: about %s %s.', $this->money((float)$order->getGrandTotal() - (float)$order->getTotalInvoiced()), $currency);
                 $lines[] = sprintf('The payment is recorded as received offline (payment method: %s). No card or payment gateway is charged.', $order->getPayment()?->getMethod());
                 break;
             case 'ship':
@@ -246,6 +253,11 @@ class OrderActionTarget implements RevertibleActionTargetInterface
                 } elseif ($qtys) {
                     $clean['shipping_amount'] = 0.0;
                 }
+                foreach (['adjustment_refund' => 'adjustment_positive', 'adjustment_fee' => 'adjustment_negative'] as $in => $key) {
+                    if (isset($params[$in]) && (float)$params[$in] > 0) {
+                        $clean[$key] = round((float)$params[$in], 4);
+                    }
+                }
                 $clean['return_to_stock'] = isset($params['return_to_stock'])
                     ? (bool)$params['return_to_stock']
                     : $this->canReturnToStock() && $this->scopeConfig->isSetFlag(self::AUTO_RETURN, ScopeInterface::SCOPE_STORE, $order->getStoreId());
@@ -254,7 +266,9 @@ class OrderActionTarget implements RevertibleActionTargetInterface
                 }
                 $preview = $this->creditmemoDocumentFactory->createFromOrder($order, $this->creditmemoItems($qtys), null, false, $this->creditmemoArguments($clean));
                 $lines[] = 'Creates a credit memo for: ' . $described . '.';
-                $lines[] = sprintf('Refund total: %s %s (shipping refunded: %s).', $this->money($preview->getGrandTotal()), $currency, $this->money($preview->getShippingAmount()));
+                $lines[] = sprintf('Refund total: %s %s (shipping refunded: %s%s%s).', $this->money($preview->getGrandTotal()), $currency, $this->money($preview->getShippingAmount()),
+                    isset($clean['adjustment_positive']) ? ', adjustment refund: ' . $this->money($clean['adjustment_positive']) : '',
+                    isset($clean['adjustment_negative']) ? ', adjustment fee kept: ' . $this->money($clean['adjustment_negative']) : '');
                 $lines[] = $clean['return_to_stock']
                     ? 'The refunded items go back to stock (salable quantity goes up).'
                     : 'The refunded items are not returned to stock; stock stays as it is.';
@@ -301,6 +315,22 @@ class OrderActionTarget implements RevertibleActionTargetInterface
                 }
                 break;
             case 'comment':
+                if (!empty($p['status'])) {
+                    // OrderManagement::addComment refuses a status change; the admin's own path is addCommentToStatusHistory + save.
+                    $this->status($order, (string)$p['status']);
+                    $history = $order->addCommentToStatusHistory((string)$p['comment'], (string)$p['status'], !empty($p['visible_on_front']));
+                    $history->setIsCustomerNotified($notify ? 1 : 0);
+                    $this->orderRepository->save($order);
+                    if ($notify) {
+                        try {
+                            $this->commentSender->send($order, true, (string)$p['comment']);
+                        } catch (\Throwable $e) {
+                            return ['done' => 'comment', 'status' => (string)$p['status'], 'email_sent' => false,
+                                'warning' => 'The status and comment were saved, but the email to the customer failed: ' . $e->getMessage()];
+                        }
+                    }
+                    break;
+                }
                 $history = $this->historyFactory->create();
                 $history->setComment((string)$p['comment'])
                     ->setStatus($order->getStatus())
@@ -320,7 +350,11 @@ class OrderActionTarget implements RevertibleActionTargetInterface
                 }
                 break;
             case 'invoice':
-                return ['invoice_id' => (int)$this->invoiceOrder->execute($id, false, [], $notify)];
+                $items = [];
+                foreach ((array)($p['items'] ?? []) as $itemId => $qty) {
+                    $items[] = (new \Magento\Sales\Model\Order\Invoice\ItemCreation())->setOrderItemId((int)$itemId)->setQty((float)$qty);
+                }
+                return ['invoice_id' => (int)$this->invoiceOrder->execute($id, false, $items, $notify)];
             case 'ship':
                 $tracks = [];
                 foreach ((array)($p['tracks'] ?? []) as $t) {
@@ -405,7 +439,11 @@ class OrderActionTarget implements RevertibleActionTargetInterface
     {
         $available = [];
         foreach ($order->getAllVisibleItems() as $item) {
-            $qty = (float)($mode === 'ship' ? $item->getQtyToShip() : $item->getQtyToRefund());
+            $qty = (float)match ($mode) {
+                'ship' => $item->getQtyToShip(),
+                'invoice' => $item->getQtyToInvoice(),
+                default => $item->getQtyToRefund(),
+            };
             if ($mode === 'ship' && $item->getIsVirtual()) {
                 $qty = 0.0;
             }
@@ -496,12 +534,18 @@ class OrderActionTarget implements RevertibleActionTargetInterface
     private function creditmemoArguments(array $params, ?Order $order = null): ?\Magento\Sales\Api\Data\CreditmemoCreationArgumentsInterface
     {
         $returnIds = $order !== null && !empty($params['return_to_stock']) ? $this->returnToStockIds($order, (array)($params['items'] ?? [])) : [];
-        if (!isset($params['shipping_amount']) && !$returnIds) {
+        if (!isset($params['shipping_amount']) && !isset($params['adjustment_positive']) && !isset($params['adjustment_negative']) && !$returnIds) {
             return null;
         }
         $arguments = $this->creditmemoArgumentsFactory->create();
         if (isset($params['shipping_amount'])) {
             $arguments->setShippingAmount((float)$params['shipping_amount']);
+        }
+        if (isset($params['adjustment_positive'])) {
+            $arguments->setAdjustmentPositive((float)$params['adjustment_positive']);
+        }
+        if (isset($params['adjustment_negative'])) {
+            $arguments->setAdjustmentNegative((float)$params['adjustment_negative']);
         }
         if ($returnIds) {
             $extension = $arguments->getExtensionAttributes() ?? $this->creditmemoArgumentsExtensionFactory->create();
@@ -564,6 +608,28 @@ class OrderActionTarget implements RevertibleActionTargetInterface
             throw new LocalizedException(__('Order number %1 exists in several stores (store_id %2); give store_id.', $incrementId, implode(', ', $stores)));
         }
         return reset($orders) ?: throw new LocalizedException(__('No order with number "%1"%2.', $incrementId, $storeId !== null ? ' in store ' . $storeId : ''));
+    }
+
+    /**
+     * A status the order may take in its current state (the admin's "Status" dropdown), by code or label; null when none
+     * is given or it is the current one.
+     */
+    private function status(Order $order, string $given): ?string
+    {
+        $given = trim($given);
+        if ($given === '') {
+            return null;
+        }
+        $allowed = (array)$order->getConfig()->getStateStatuses($order->getState());
+        $code = isset($allowed[$given]) ? $given : array_search(mb_strtolower($given), array_map(fn($l) => mb_strtolower((string)$l), $allowed), true);
+        if ($code === false) {
+            throw new LocalizedException(__('Status "%1" does not belong to this order\'s state "%2". Possible: %3.', $given, $order->getState(),
+                implode(', ', array_map(fn($c, $l) => "$l ($c)", array_keys($allowed), $allowed))));
+        }
+        if ((string)$code === (string)$order->getStatus()) {
+            throw new LocalizedException(__('The order already has status "%1".', $code));
+        }
+        return (string)$code;
     }
 
     private function orderById(int $id): Order

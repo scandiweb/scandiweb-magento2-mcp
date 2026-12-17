@@ -142,7 +142,8 @@ class OrderActionTargetTest extends TestCase
             $this->argumentsFactory(),
             $this->createMock(ShipmentCreationArgumentsExtensionInterfaceFactory::class),
             $creditmemoExtension,
-            $modules
+            $modules,
+            $this->createMock(\Magento\Sales\Model\Order\Email\Sender\OrderCommentSender::class)
         );
     }
 

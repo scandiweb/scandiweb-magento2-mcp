@@ -56,6 +56,37 @@ class RoutePolicy
         return null;
     }
 
+    /**
+     * What the URL check cannot see: a password hash in a customer save, or an online (gateway) refund or capture.
+     *
+     * @return string|null why this body is refused, or null when allowed
+     */
+    public static function bodyDenialReason(array $body): ?string
+    {
+        foreach (self::walk($body) as $key => $value) {
+            $key = strtolower(str_replace('_', '', (string)$key));
+            if (str_contains($key, 'password')) {
+                return 'Passwords cannot be set or changed through the AI connector (security).';
+            }
+            if (in_array($key, ['isonline', 'capture', 'online'], true) && filter_var($value, FILTER_VALIDATE_BOOLEAN)) {
+                return 'Online refunds or captures through the payment gateway are not available through the AI connector; '
+                    . 'use an offline credit memo (sales_order_creditmemo_create) and refund in the payment provider by hand.';
+            }
+        }
+        return null;
+    }
+
+    /** @return \Generator<string, mixed> every key and value at any depth */
+    private static function walk(array $data): \Generator
+    {
+        foreach ($data as $key => $value) {
+            yield (string)$key => $value;
+            if (is_array($value)) {
+                yield from self::walk($value);
+            }
+        }
+    }
+
     public function isEnabledInStore(array $route): bool
     {
         foreach ($this->config->getApiBridgeAllowedRoutes() as $rule) {
