@@ -38,8 +38,11 @@ AI client ──OAuth (admin login + consent)──▶ /rest/V1/mcp  (Magento we
 
 ## Install
 
+The module is installed from its public GitHub repository (it is not on Packagist):
+
 ```bash
-composer require scandiweb/module-mcp          # or copy to app/code/Scandiweb/Mcp
+composer config repositories.scandiweb-mcp vcs https://github.com/scandiweb/scandiweb-magento2-mcp
+composer require scandiweb/module-mcp:^2.4      # or copy to app/code/Scandiweb/Mcp
 bin/magento module:enable Scandiweb_Mcp
 bin/magento setup:upgrade
 bin/magento setup:di:compile                    # production mode
@@ -48,17 +51,7 @@ bin/magento cache:flush
 
 After install everything is **on**: the connector, proposals (every change waits for approval), approving your own proposals in chat (the AI client asks you first), the REST bridge for every route the admin role may use (writes are proposals too), sign-in with a metadata URL and self-registration for Claude, ChatGPT and Copilot, usage reporting, the rate limit and the audit log. The configuration page shows only the switches a store owner decides on; the rest are under *Advanced settings* below. Nobody connects without an admin login, the *Use the AI connector* role permission and clicking **Allow**.
 
-### From the private GitHub repository
-
-The package is distributed from a private GitHub repository (name to be set when it is created). In the store's `composer.json`:
-
-```bash
-composer config repositories.scandiweb-mcp vcs git@github.com:<org>/<repo>.git
-composer config --auth github-oauth.github.com <read-only token>    # or a deploy key for SSH
-composer require scandiweb/module-mcp:^2.0
-```
-
-Releases are git tags (`v2.0.0`, `v2.0.1` …), so `composer update scandiweb/module-mcp` picks up fixes. Settings, clients and tokens live in the store's database and are kept across updates.
+Releases are git tags on `master` (`v2.4.2`, …), so `composer update scandiweb/module-mcp` picks up fixes. Settings, clients and tokens live in the store's database and are kept across updates.
 
 ### Web server: `/.well-known`
 

@@ -12,7 +12,8 @@ Connect Claude (or another MCP client) to your Magento store in about 10 minutes
 ## 1. Install the module
 
 ```bash
-composer require scandiweb/module-mcp
+composer config repositories.scandiweb-mcp vcs https://github.com/scandiweb/scandiweb-magento2-mcp
+composer require scandiweb/module-mcp:^2.4
 bin/magento module:enable Scandiweb_Mcp
 bin/magento setup:upgrade
 bin/magento setup:di:compile        # production mode only
