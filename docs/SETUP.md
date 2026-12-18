@@ -89,6 +89,7 @@ When the AI proposes a change (a price, a category text, an order action), nothi
 
 | Problem | Fix |
 |---|---|
+| Claude says "couldn't finish connecting" after you click Allow | A CDN or firewall rule (Fastly, Cloudflare, a geo-redirect to a country store) changes the AI app's own requests. Exclude `/.well-known/`, `/scandiweb_mcp/` and `/rest/V1/mcp` from redirects, bot challenges and caching. See the README, section *CDN, firewall and geo-redirects* |
 | Claude says it cannot reach the server | Open `https://your-store.com/.well-known/oauth-protected-resource` in a browser. It must show JSON. If it shows a 404 page, your web server serves `/.well-known/` as plain files: add the nginx rule from the README, section *Web server: `/.well-known`* |
 | "Your admin role is not allowed to use the AI connector" | Step 3: tick **Use the AI connector** |
 | The AI says a tool is "not supported in this store" | The tool needs a module your store does not have (for example Hyvä CMS or Snowdog Menu). The message names it |

@@ -71,6 +71,16 @@ Check: `curl https://<store>/.well-known/oauth-protected-resource` returns JSON.
 
 Claude connects from Anthropic's cloud, so the store needs a public HTTPS address on port 443.
 
+### CDN, firewall and geo-redirects (Fastly, Cloudflare, Adobe Commerce Cloud)
+
+AI apps sign in and call the store from their own servers, not from the admin's browser. A CDN or firewall rule that redirects, challenges or caches those requests stops the connection after the admin clicks **Allow** (Claude shows "couldn't finish connecting"). Make sure these paths are passed to Magento unchanged, for every visitor and on the first visit:
+
+- `/.well-known/` (sign-in discovery)
+- `/scandiweb_mcp/` (sign-in, token and client registration)
+- `/rest/V1/mcp` (the connector itself)
+
+Concretely: no geo-redirect or store-switch redirect, no bot challenge or CAPTCHA, no caching, and the `Authorization` header passed through. Example on Adobe Commerce Cloud (Fastly): a custom VCL that redirects first visits to a country store must exclude these paths, e.g. `req.url.path !~ "(media|static|rest|graphql|admin|.well-known|scandiweb_mcp)"`.
+
 ## Set up
 
 1. **Stores → Configuration → Scandiweb → Scandiweb AI Connector for Magento → Connector endpoint → Accept AI connections = Yes.**
