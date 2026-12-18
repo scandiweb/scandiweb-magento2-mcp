@@ -87,7 +87,9 @@ class JsonRpcHandler
             'serverInfo' => ['name' => 'scandiweb-magento-mcp', 'title' => 'Scandiweb AI Connector for Magento', 'version' => $this->moduleVersion->installed()],
             'instructions' => 'Tools act on a live Magento store as the admin who connected. '
                 . 'You can only see and do what that admin role allows. Every call is logged. '
-                . 'Prefer search tools with filters over fetching large lists.'
+                . 'Prefer search tools with filters over fetching large lists. '
+                . 'If a call ends with a network or gateway error (502, 504, timeout), check change_list before proposing or approving again: '
+                . 'the proposal or approval may already have gone through, and change_list is the source of truth.'
                 . implode('', array_map(fn($n) => ' Note: ' . $n, $this->compat->notices())),
         ];
     }

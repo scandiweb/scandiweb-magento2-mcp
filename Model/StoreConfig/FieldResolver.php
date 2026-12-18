@@ -78,6 +78,9 @@ class FieldResolver
         $field = explode('/', $path)[2];
         if (in_array($section, self::BLOCKED_SECTIONS, true) || preg_match('/smtp|mailer/i', $section)) {
             $whyNot = 'This section is never changeable through the AI connector.';
+        } elseif ($section === 'design') {
+            // Magento keeps these in Content → Design → Configuration (design config grid), not in Stores → Configuration.
+            $whyNot = 'Design settings (robots, page title, theme, header and footer) are changed in Content → Design → Configuration, not through the AI connector.';
         } elseif (in_array($section, self::MONEY_SECTIONS, true) && !in_array($field, self::MONEY_WRITABLE_FIELDS, true)) {
             $whyNot = 'Payment and shipping settings that decide where money goes (instructions, payee, account, gateway mode, URLs) are changed in the admin only.';
         } elseif (preg_match('/(^|_)copy_(to|method)$|(^|_)(recipient|sender)_?email$|^identity$/', $field)) {

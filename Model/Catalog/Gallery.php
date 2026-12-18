@@ -43,7 +43,8 @@ class Gallery
         private readonly Filesystem $filesystem,
         private readonly CatalogScope $scope,
         private readonly Processor $processor,
-        private readonly ProductPageCache $pageCache
+        private readonly ProductPageCache $pageCache,
+        private readonly \Magento\Framework\Api\Data\VideoContentInterfaceFactory $videoFactory
     ) {
     }
 
@@ -130,6 +131,29 @@ class Gallery
             ->setDisabled($disabled)
             ->setTypes($types)
             ->setContent($content);
+        return (int)$this->scope->run(fn() => $this->management->create($sku, $entry));
+    }
+
+    /**
+     * A YouTube or Vimeo video, like "Add Video" in the product form: an external-video gallery entry with a preview image.
+     *
+     * @param array{provider: string, url: string, title: string, description: ?string} $video
+     */
+    public function addVideo(string $sku, string $bytes, string $mime, string $fileName, ?string $label, int $position, bool $disabled, array $types, array $video): int
+    {
+        $content = $this->contentFactory->create();
+        $content->setBase64EncodedData(base64_encode($bytes))->setType($mime)->setName($fileName);
+        $videoContent = $this->videoFactory->create();
+        $videoContent->setMediaType('external-video')->setVideoProvider($video['provider'])->setVideoUrl($video['url'])
+            ->setVideoTitle($video['title'])->setVideoDescription((string)($video['description'] ?? ''))->setVideoMetadata('');
+        $entry = $this->entryFactory->create();
+        $entry->setMediaType('external-video')->setLabel($label)->setPosition($position)->setDisabled($disabled)->setTypes($types)->setContent($content);
+        $extension = $entry->getExtensionAttributes();
+        if ($extension === null || !method_exists($extension, 'setVideoContent')) {
+            throw new \Magento\Framework\Exception\LocalizedException(__('Product videos need the Magento_ProductVideo module, which is not enabled on this store.'));
+        }
+        $extension->setVideoContent($videoContent);
+        $entry->setExtensionAttributes($extension);
         return (int)$this->scope->run(fn() => $this->management->create($sku, $entry));
     }
 

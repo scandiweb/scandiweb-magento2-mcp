@@ -119,9 +119,11 @@ class SnowdogActionTarget implements PreparingTargetInterface, RevertibleActionT
         $parentId = (int)($in['parent_id'] ?? 0);
         $level = 0;
         $siblings = [];
+        $parentActive = true;
         foreach ($this->snowdog->nodes((int)$menu->getId()) as $node) {
             if ((int)$node->getId() === $parentId) {
                 $level = (int)$node->getLevel() + 1;
+                $parentActive = (bool)$node->getIsActive();
             }
             if ((int)$node->getParentId() === $parentId) {
                 $siblings[] = (int)$node->getPosition();
@@ -145,7 +147,12 @@ class SnowdogActionTarget implements PreparingTargetInterface, RevertibleActionT
         return $this->prepared('node_create', $params, [
             sprintf('Adds item "%s" (%s%s) to menu "%s" (#%d), %s, position %d.', $title, $type, $params['content'] !== null ? ': ' . $params['content'] : '',
                 $menu->getTitle(), $menu->getId(), $parentId ? 'under node #' . $parentId : 'at the top level', $params['position']),
-            $params['is_active'] ? 'Visible as soon as it is approved.' : 'Disabled.',
+            match (true) {
+                !$params['is_active'] => 'Disabled.',
+                !$menu->getIsActive() => 'Enabled, but the menu itself is disabled, so customers do not see it until the menu is switched on.',
+                !$parentActive => sprintf('Enabled, but its parent node #%d is disabled, so customers do not see it until the parent is switched on.', $parentId),
+                default => 'Visible as soon as it is approved.',
+            },
             'Revert deletes the item again while it is unchanged and has no children.',
         ], sprintf('Add menu item "%s"', mb_substr($title, 0, 150)), $title, 'deletes the item again if it is unchanged and has no children');
     }

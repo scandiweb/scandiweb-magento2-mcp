@@ -73,8 +73,15 @@ class ProductImageAddTarget implements PreparingTargetInterface, RevertibleActio
     public function prepare(array $in): array
     {
         $product = $this->gallery->product(trim((string)($in['sku'] ?? '')));
+        $video = isset($in['video_url']) && trim((string)$in['video_url']) !== '' ? self::video((string)$in['video_url']) : null;
         $url = trim((string)($in['url'] ?? ''));
-        $image = $this->fetcher->fetch($url);
+        if ($url === '' && !$video) {
+            throw new LocalizedException(__('url is required: the https address of the image.'));
+        }
+        if ($url === '' && $video) {
+            $url = $video['thumbnail'] ?? throw new LocalizedException(__('A Vimeo video needs url: the https address of its preview image.'));
+        }
+        $image = $this->fetcher->fetch($url, $video['thumb_hosts'] ?? []);
         $types = $this->types((array)($in['roles'] ?? []));
         $hasImages = (bool)$this->gallery->entries($product['sku']);
         $params = [
@@ -86,9 +93,12 @@ class ProductImageAddTarget implements PreparingTargetInterface, RevertibleActio
             'position' => (int)($in['position'] ?? 0),
             'hidden' => (bool)($in['hidden'] ?? false),
             'types' => $types,
+            'video' => $video ? ['provider' => $video['provider'], 'url' => $video['url'], 'title' => trim((string)($in['video_title'] ?? '')) ?: (isset($in['label']) && $in['label'] !== '' ? (string)$in['label'] : $product['name']),
+                'description' => isset($in['video_description']) ? (string)$in['video_description'] : null, 'thumb_hosts' => $video['thumb_hosts']] : null,
         ];
         $roles = array_keys(array_intersect(Gallery::ROLES, $types));
-        $lines = [
+        $lines = $video ? [sprintf('Adds the %s video %s to the gallery of SKU %s, with the preview image below.', ucfirst($video['provider']), $video['url'], $product['sku'])] : [];
+        $lines = [...$lines,
             sprintf('Downloads %s (%s, %dx%d, %d KB) and adds it to the gallery of SKU %s "%s".', $url, $image['mime'], $image['width'], $image['height'], (int)ceil($image['size'] / 1024), $product['sku'], $product['name']),
             sprintf('Label: %s; position %d; %s.', $params['label'] ?? '(none)', $params['position'], $params['hidden'] ? 'hidden from the product page' : 'shown on the product page'),
             $roles ? 'Becomes the ' . implode(', ', $roles) . ' image (in All Store Views).'
@@ -114,13 +124,16 @@ class ProductImageAddTarget implements PreparingTargetInterface, RevertibleActio
     {
         $p = (array)$payload['params'];
         $product = $this->gallery->product((string)$p['sku']);
-        $image = $this->fetcher->fetch((string)$p['url']);
+        $image = $this->fetcher->fetch((string)$p['url'], (array)($p['video']['thumb_hosts'] ?? []));
         if ($image['sha256'] !== $p['sha256']) {
             throw new LocalizedException(__('The image at %1 is not the same file as when it was proposed; nothing was added. Propose it again.', $p['url']));
         }
         $before = $this->gallery->roles($product['id']);
-        $entryId = $this->gallery->add($product['sku'], $image['bytes'], $image['mime'], Gallery::fileName($product['sku'], $image['extension']),
-            $p['label'], (int)$p['position'], (bool)$p['hidden'], (array)$p['types']);
+        $entryId = empty($p['video'])
+            ? $this->gallery->add($product['sku'], $image['bytes'], $image['mime'], Gallery::fileName($product['sku'], $image['extension']),
+                $p['label'], (int)$p['position'], (bool)$p['hidden'], (array)$p['types'])
+            : $this->gallery->addVideo($product['sku'], $image['bytes'], $image['mime'], Gallery::fileName($product['sku'], $image['extension']),
+                $p['label'], (int)$p['position'], (bool)$p['hidden'], (array)$p['types'], (array)$p['video']);
         $entry = $this->gallery->entry($product['sku'], $entryId);
         return ['entry_id' => $entryId, 'file' => $entry->getFile(), 'roles_before' => $before, 'roles_after' => $this->gallery->roles($product['id'])];
     }
@@ -166,5 +179,23 @@ class ProductImageAddTarget implements PreparingTargetInterface, RevertibleActio
             $types[$code] = $code;
         }
         return array_values($types);
+    }
+
+    /**
+     * YouTube or Vimeo link → provider, canonical URL, and for YouTube its thumbnail on YouTube's own image host.
+     *
+     * @return array{provider: string, url: string, thumbnail: ?string, thumb_hosts: string[]}
+     */
+    public static function video(string $url): array
+    {
+        $url = trim($url);
+        if (preg_match('#^https://(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/)|youtu\.be/)([A-Za-z0-9_-]{11})#', $url, $m)) {
+            return ['provider' => 'youtube', 'url' => 'https://www.youtube.com/watch?v=' . $m[1],
+                'thumbnail' => 'https://img.youtube.com/vi/' . $m[1] . '/hqdefault.jpg', 'thumb_hosts' => ['img.youtube.com', 'i.ytimg.com']];
+        }
+        if (preg_match('#^https://(?:www\.|player\.)?vimeo\.com/(?:video/)?(\d+)#', $url, $m)) {
+            return ['provider' => 'vimeo', 'url' => 'https://vimeo.com/' . $m[1], 'thumbnail' => null, 'thumb_hosts' => ['i.vimeocdn.com']];
+        }
+        throw new LocalizedException(__('video_url must be a YouTube or Vimeo link (https://www.youtube.com/watch?v=…, https://youtu.be/…, https://vimeo.com/…).'));
     }
 }

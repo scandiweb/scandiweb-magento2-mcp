@@ -141,13 +141,48 @@ class ChangeService
         $fields = $rowTarget->getFields();
         [$storeId, $storeNote] = $this->singleStoreView->resolve($storeId);
         if ($rowTarget instanceof CategoryRowTarget) {
-            foreach ($rows as $i => $row) {
+            $merged = [];
+            $conflicts = [];
+            foreach ($rows as $row) {
                 [$categoryId, $rowStore] = CategoryRowTarget::parse((string)$row['ref']);
                 if ($this->singleStoreView->applies($rowStore)) {
-                    $rows[$i]['ref'] = CategoryRowTarget::ref($categoryId, 0);
+                    $row['ref'] = CategoryRowTarget::ref($categoryId, 0);
                     $storeNote ??= SingleStoreView::warning($rowStore);
+                    // A store-view row and an All Store Views row for the same category are one value here: merge them.
+                    if (isset($merged[$row['ref']])) {
+                        foreach ((array)$row['changes'] as $field => $value) {
+                            $have = $merged[$row['ref']]['changes'];
+                            if (array_key_exists($field, $have) && $have[$field] !== $value) {
+                                $conflicts[] = sprintf('%s: %s is given twice with different values (store view %d and All Store Views are the same value on a one-store-view store)', $row['ref'], $field, $rowStore);
+                            }
+                        }
+                        $merged[$row['ref']]['changes'] += (array)$row['changes'];
+                        continue;
+                    }
                 }
+                if (isset($merged[$row['ref']]) && !$this->singleStoreView->applies($rowStore) && $rowStore === 0 && isset($merged[$row['ref']]['mapped'])) {
+                    foreach ((array)$row['changes'] as $field => $value) {
+                        if (array_key_exists($field, $merged[$row['ref']]['changes']) && $merged[$row['ref']]['changes'][$field] !== $value) {
+                            $conflicts[] = sprintf('%s: %s is given twice with different values (a store view and All Store Views are the same value on a one-store-view store)', $row['ref'], $field);
+                        }
+                    }
+                    $merged[$row['ref']]['changes'] = (array)$row['changes'] + $merged[$row['ref']]['changes'];
+                    continue;
+                }
+                if (isset($merged[$row['ref']])) {
+                    $merged[$row['ref'] . '#' . count($merged)] = $row; // a real duplicate: reported as "listed twice" below
+                    continue;
+                }
+                $row['mapped'] = $this->singleStoreView->applies($rowStore) ? true : null;
+                $merged[$row['ref']] = $row;
             }
+            if ($conflicts) {
+                throw new LocalizedException(__('Nothing was proposed: %1', $this->listSome($conflicts)));
+            }
+            $rows = array_values(array_map(static function (array $row): array {
+                unset($row['mapped']);
+                return $row;
+            }, $merged));
         }
         $scope = $this->adminScope->forAdmin((int)$identity['admin_user_id']);
         $seen = [];
@@ -528,6 +563,9 @@ class ChangeService
         foreach ($after as $field => $value) {
             if ($fields[$field] === 'html' && ($risks = HtmlRisk::scan($value, $before[$field] ?? null))) {
                 $warnings[] = sprintf('%s adds %s. This runs in the browser of everyone who views it; the approver must check it is intended.', $field, implode(', ', $risks));
+            }
+            if (preg_match('/^meta_(title|keyword|keywords|description)$/', (string)$field) && is_string($value) && preg_match('/<[a-z\/!][^>]*>/i', $value)) {
+                $warnings[] = sprintf('%s contains HTML tags. Search engines and browser tabs show them as plain text; meta fields should be plain text.', $field);
             }
         }
         if ($target instanceof CheckingTargetInterface) {

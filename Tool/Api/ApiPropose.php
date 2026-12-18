@@ -15,6 +15,8 @@ use Scandiweb\Mcp\Model\Api\RouteCatalog;
 use Scandiweb\Mcp\Model\Change\Target\ApiCallTarget;
 use Scandiweb\Mcp\Model\Api\RouteExecutor;
 use Scandiweb\Mcp\Model\Api\RoutePolicy;
+use Scandiweb\Mcp\Model\Catalog\CatalogScope;
+use Magento\Store\Model\StoreManagerInterface;
 use Scandiweb\Mcp\Model\Change\ChangeService;
 use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\Token\McpTokenUserContext;
@@ -30,7 +32,9 @@ class ApiPropose implements OptionalToolInterface
         private readonly RouteExecutor $executor,
         private readonly ChangeService $changes,
         private readonly McpTokenUserContext $userContext,
-        private readonly Config $config
+        private readonly Config $config,
+        private readonly CatalogScope $scope,
+        private readonly StoreManagerInterface $storeManager
     ) {
     }
 
@@ -59,6 +63,7 @@ class ApiPropose implements OptionalToolInterface
                 'method' => ['type' => 'string', 'enum' => ['POST', 'PUT', 'DELETE']],
                 'path' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 500],
                 'body' => ['type' => 'object', 'description' => 'Request body keyed by service parameter names, e.g. {"rule":{...}}.'],
+                'store' => ['type' => 'string', 'maxLength' => 64, 'description' => 'Store view code to run the call in (e.g. "default"). Cart and order routes (/V1/carts..., /V1/customers/{id}/carts) run in the default store view when it is not given; every other route runs in All Store Views unless a store is given.'],
                 'summary' => ['type' => 'string', 'maxLength' => 255, 'description' => 'Plain-language summary for the approving admin, e.g. "Create cart rule: 10% off with code WINTER10".'],
                 'reason' => ['type' => 'string', 'maxLength' => 2000],
             ],
@@ -97,6 +102,9 @@ class ApiPropose implements OptionalToolInterface
             return ToolOutcome::fail($reason);
         }
         $route = $match['route'];
+        if (isset($arguments['body']) && is_array($arguments['body'])) {
+            $arguments['body'] = ApiCallTarget::normaliseBody($arguments['body']);
+        }
         if ($reason = RoutePolicy::bodyDenialReason((array)($arguments['body'] ?? []))) {
             return ToolOutcome::fail($reason);
         }
@@ -105,7 +113,20 @@ class ApiPropose implements OptionalToolInterface
         } catch (\Magento\Framework\Exception\LocalizedException $e) {
             return ToolOutcome::fail('The request body is not valid for ' . $route['method'] . ' ' . $route['url'] . ': ' . $e->getMessage() . ' Nothing was proposed.');
         }
-        $about = ApiCallTarget::describe($route, (string)$arguments['path'], (array)($arguments['body'] ?? []));
+        $storeId = 0;
+        $storeCode = null;
+        if (isset($arguments['store']) && $arguments['store'] !== '') {
+            $storeId = (int)(array_search((string)$arguments['store'], $this->scope->storeViews(), true) ?: 0);
+            if ($storeId === 0) {
+                return ToolOutcome::fail(sprintf('No store view with code "%s". Known: %s.', $arguments['store'], implode(', ', $this->scope->storeViews())));
+            }
+        } elseif (ApiCallTarget::needsStoreView((string)$arguments['path'])) {
+            $storeId = (int)$this->storeManager->getDefaultStoreView()?->getId();
+        }
+        if ($storeId > 0) {
+            $storeCode = $this->scope->storeViews()[$storeId] ?? null;
+        }
+        $about = ApiCallTarget::describe($route, (string)$arguments['path'], (array)($arguments['body'] ?? []), $storeCode);
         $change = $this->changes->proposeAction(
             (array)$this->userContext->getIdentity(),
             $this->toolName(),
@@ -115,6 +136,8 @@ class ApiPropose implements OptionalToolInterface
             [
                 'method' => $route['method'],
                 'path' => $arguments['path'],
+                'store' => $storeCode ?? 'All Store Views',
+                'store_id' => $storeId,
                 'body' => (string)json_encode($arguments['body'] ?? new \stdClass(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ] + $about,
             $arguments['reason'] ?? null

@@ -13,6 +13,7 @@ use Magento\Cms\Api\BlockRepositoryInterface;
 use Magento\Cms\Api\Data\BlockInterfaceFactory;
 use Magento\Cms\Api\Data\PageInterfaceFactory;
 use Magento\Cms\Api\PageRepositoryInterface;
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
@@ -35,6 +36,7 @@ class CmsDeleteTarget implements PreparingTargetInterface, RevertibleActionTarge
         private readonly BlockInterfaceFactory $blockFactory,
         private readonly CmsCreateTarget $createTarget,
         private readonly CatalogScope $scope,
+        private readonly ResourceConnection $resource,
         private readonly string $entity = 'page'
     ) {
     }
@@ -93,7 +95,10 @@ class CmsDeleteTarget implements PreparingTargetInterface, RevertibleActionTarge
                 $warnings[] = sprintf('"%s" is a page Magento itself uses (home page or 404 page by default).', $item->getIdentifier());
             }
         } else {
-            $warnings[] = 'Widgets and pages that show this block by its id or identifier show nothing after the delete; Revert gives it a new id, so widgets that use the id must be updated.';
+            $places = $this->placements($id, (string)$item->getIdentifier());
+            $warnings[] = $places
+                ? sprintf('It is shown on: %s. Those places show nothing after the delete; Revert gives the block a new id, so places that use the id must be updated.', implode('; ', $places))
+                : 'No CMS page, block or widget places it by its id or identifier (content set in templates or layout XML is not checked).';
         }
         if ($item->isActive()) {
             $warnings[] = sprintf('The %s is enabled, so customers see it now. Disabling it is the gentler option.', $noun);
@@ -164,5 +169,36 @@ class CmsDeleteTarget implements PreparingTargetInterface, RevertibleActionTarge
     private function isPage(): bool
     {
         return $this->entity === 'page';
+    }
+
+    /** @return string[] CMS pages, blocks and widget instances whose content places this block by id or identifier */
+    private function placements(int $id, string $identifier): array
+    {
+        $db = $this->resource->getConnection();
+        $patterns = [];
+        foreach (array_unique([(string)$id, $identifier]) as $key) {
+            array_push($patterns, 'block_id="' . $key . '"', "block_id='" . $key . "'", 'block_id=\\"' . $key . '\\"', '{{block id="' . $key . '"', 'block_id=&quot;' . $key . '&quot;');
+        }
+        $matches = static function (string $column) use ($db, $patterns): string {
+            return implode(' OR ', array_map(static fn(string $p) => $db->quoteInto($column . ' LIKE ?', '%' . $p . '%'), $patterns));
+        };
+        $places = [];
+        $pages = $db->select()->from($this->resource->getTableName('cms_page'), ['page_id', 'title', 'identifier'])->where($matches('content'))->limit(10);
+        foreach ($db->fetchAll($pages) as $row) {
+            $places[] = sprintf('page #%d "%s" (/%s)', $row['page_id'], $row['title'], $row['identifier']);
+        }
+        $blocks = $db->select()->from($this->resource->getTableName('cms_block'), ['block_id', 'title'])->where($matches('content'))->where('block_id <> ?', $id)->limit(10);
+        foreach ($db->fetchAll($blocks) as $row) {
+            $places[] = sprintf('block #%d "%s"', $row['block_id'], $row['title']);
+        }
+        $widgetTable = $this->resource->getTableName('widget_instance');
+        if ($db->isTableExists($widgetTable)) {
+            $widgets = $db->select()->from($widgetTable, ['instance_id', 'title'])
+                ->where($db->quoteInto('widget_parameters LIKE ?', '%"block_id":"' . $id . '"%') . ' OR ' . $db->quoteInto('widget_parameters LIKE ?', '%"block_id":"' . $identifier . '"%'))->limit(10);
+            foreach ($db->fetchAll($widgets) as $row) {
+                $places[] = sprintf('widget #%d "%s"', $row['instance_id'], $row['title']);
+            }
+        }
+        return $places;
     }
 }

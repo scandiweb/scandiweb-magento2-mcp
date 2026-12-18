@@ -265,6 +265,13 @@ class OrderActionTarget implements RevertibleActionTargetInterface
                     throw new LocalizedException(__('This store cannot return refunded items to stock (Magento_SalesInventory is off). Propose the refund with return_to_stock false.'));
                 }
                 $preview = $this->creditmemoDocumentFactory->createFromOrder($order, $this->creditmemoItems($qtys), null, false, $this->creditmemoArguments($clean));
+                // Same rule as Magento's TotalsValidator, which otherwise refuses the credit memo only at approval.
+                $paid = round((float)$order->getBaseTotalPaid(), 2);
+                $refunded = round((float)$order->getBaseTotalRefunded(), 2);
+                if (round($refunded + (float)$preview->getBaseGrandTotal(), 2) > $paid) {
+                    throw new LocalizedException(__('This credit memo would refund %1, but only %2 is left to refund on order #%3 (paid %4, refunded so far %5). Lower the quantities, shipping or adjustment refund.',
+                        $this->money($preview->getBaseGrandTotal()), $this->money(max(0, $paid - $refunded)), $order->getIncrementId(), $this->money($paid), $this->money($refunded)));
+                }
                 $lines[] = 'Creates a credit memo for: ' . $described . '.';
                 $lines[] = sprintf('Refund total: %s %s (shipping refunded: %s%s%s).', $this->money($preview->getGrandTotal()), $currency, $this->money($preview->getShippingAmount()),
                     isset($clean['adjustment_positive']) ? ', adjustment refund: ' . $this->money($clean['adjustment_positive']) : '',
@@ -352,7 +359,7 @@ class OrderActionTarget implements RevertibleActionTargetInterface
             case 'invoice':
                 $items = [];
                 foreach ((array)($p['items'] ?? []) as $itemId => $qty) {
-                    $items[] = (new \Magento\Sales\Model\Order\Invoice\ItemCreation())->setOrderItemId((int)$itemId)->setQty((float)$qty);
+                    $items[] = self::item(new \Magento\Sales\Model\Order\Invoice\ItemCreation(), (int)$itemId, (float)$qty);
                 }
                 return ['invoice_id' => (int)$this->invoiceOrder->execute($id, false, $items, $notify)];
             case 'ship':
@@ -362,7 +369,7 @@ class OrderActionTarget implements RevertibleActionTargetInterface
                 }
                 $items = [];
                 foreach ((array)($p['items'] ?? []) as $itemId => $qty) {
-                    $items[] = $this->shipmentItemFactory->create()->setOrderItemId((int)$itemId)->setQty((float)$qty);
+                    $items[] = self::item($this->shipmentItemFactory->create(), (int)$itemId, (float)$qty);
                 }
                 $arguments = null;
                 if (!empty($p['source_code']) && $this->msi->isEnabled()) {
@@ -522,7 +529,7 @@ class OrderActionTarget implements RevertibleActionTargetInterface
     {
         $items = [];
         foreach ($qtys as $itemId => $qty) {
-            $items[] = $this->creditmemoItemFactory->create()->setOrderItemId((int)$itemId)->setQty((float)$qty);
+            $items[] = self::item($this->creditmemoItemFactory->create(), (int)$itemId, (float)$qty);
         }
         return $items;
     }
@@ -645,5 +652,13 @@ class OrderActionTarget implements RevertibleActionTargetInterface
     private function qty(mixed $qty): string
     {
         return rtrim(rtrim(number_format((float)$qty, 4, '.', ''), '0'), '.');
+    }
+
+    /** Magento's invoice ItemCreation setters return nothing, so they cannot be chained. */
+    private static function item(object $item, int $orderItemId, float $qty): object
+    {
+        $item->setOrderItemId($orderItemId);
+        $item->setQty($qty);
+        return $item;
     }
 }

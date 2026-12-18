@@ -12,6 +12,7 @@ namespace Scandiweb\Mcp\Model\Change\Target;
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Customer\Api\GroupRepositoryInterface;
 use Magento\Framework\Api\SearchCriteriaBuilder;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Scandiweb\Mcp\Model\Change\CheckingTargetInterface;
@@ -25,7 +26,9 @@ class CustomerTarget implements ValidatingTargetInterface, CheckingTargetInterfa
 {
     public const TYPE = 'customer';
     public const ACL = 'Magento_Customer::manage';
-    private const FIELDS = ['firstname' => 'string', 'lastname' => 'string', 'email' => 'string', 'group_id' => 'option', 'dob' => 'date'];
+    private const FIELDS = ['firstname' => 'string', 'lastname' => 'string', 'email' => 'string', 'group_id' => 'option', 'dob' => 'date', 'newsletter' => 'bool'];
+    private const SUBSCRIPTIONS = 'Magento\\Newsletter\\Model\\SubscriptionManagerInterface';
+    private const SUBSCRIBER = 'Magento\\Newsletter\\Model\\SubscriberFactory';
 
     private int $loadedId = 0;
 
@@ -63,6 +66,7 @@ class CustomerTarget implements ValidatingTargetInterface, CheckingTargetInterfa
                 'email' => $customer->getEmail(),
                 'group_id' => (string)$customer->getGroupId(),
                 'dob' => $customer->getDob() ? substr((string)$customer->getDob(), 0, 10) : null,
+                'newsletter' => $this->subscribed($customer),
             ],
         ];
     }
@@ -72,6 +76,7 @@ class CustomerTarget implements ValidatingTargetInterface, CheckingTargetInterfa
         return match ($field) {
             'email' => filter_var(trim((string)$value), FILTER_VALIDATE_EMAIL) ?: throw new LocalizedException(__('"%1" is not a valid email address.', (string)$value)),
             'group_id' => $this->group((string)$value),
+            'newsletter' => interface_exists(self::SUBSCRIPTIONS) ? (bool)$value : throw new LocalizedException(__('The Newsletter module is not enabled on this store.')),
             default => $value,
         };
     }
@@ -88,12 +93,27 @@ class CustomerTarget implements ValidatingTargetInterface, CheckingTargetInterfa
             }
             return ['The customer signs in with the new email from now on; Magento does not email them about this change.'];
         }
+        if (isset($changed['newsletter'])) {
+            return [$changed['newsletter']
+                ? 'Subscribes the customer to the newsletter. Magento may email a confirmation, depending on the newsletter settings.'
+                : 'Unsubscribes the customer from the newsletter. Magento may email an unsubscribe notice, depending on the newsletter settings.'];
+        }
         return [];
     }
 
     public function apply(string $ref, ?int $storeId, array $values): void
     {
         $customer = $this->customer((int)$ref);
+        if (array_key_exists('newsletter', $values)) {
+            $manager = ObjectManager::getInstance()->get(self::SUBSCRIPTIONS);
+            $store = (int)$customer->getStoreId();
+            $values['newsletter'] ? $manager->subscribeCustomer((int)$customer->getId(), $store) : $manager->unsubscribeCustomer((int)$customer->getId(), $store);
+            unset($values['newsletter']);
+            if (!$values) {
+                return;
+            }
+            $customer = $this->customer((int)$ref);
+        }
         foreach ($values as $field => $value) {
             match ($field) {
                 'firstname' => $customer->setFirstname((string)$value),
@@ -120,6 +140,15 @@ class CustomerTarget implements ValidatingTargetInterface, CheckingTargetInterfa
         $id = array_search(mb_strtolower(trim($given)), array_map('mb_strtolower', $all), true);
         return $id !== false ? (string)$id : throw new LocalizedException(__('"%1" is not a customer group. Groups: %2.', $given,
             implode(', ', array_map(fn($i, $c) => "$c ($i)", array_keys($all), $all))));
+    }
+
+    private function subscribed(\Magento\Customer\Api\Data\CustomerInterface $customer): ?bool
+    {
+        if (!class_exists(self::SUBSCRIBER)) {
+            return null;
+        }
+        return (bool)ObjectManager::getInstance()->get(self::SUBSCRIBER)->create()
+            ->loadByCustomer((int)$customer->getId(), (int)$customer->getWebsiteId())->isSubscribed();
     }
 
     private function customer(int $id): \Magento\Customer\Api\Data\CustomerInterface

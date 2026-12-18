@@ -9,7 +9,7 @@ The AI works **as the admin who connected**, with that admin's role.
 - **Changes** are only proposed. A person approves them in Magento admin or in the chat, and then they are applied.
 - **Every call is logged.**
 
-- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.2
+- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.3
 - Requirements:
   - Magento Open Source / Adobe Commerce 2.4.x. Tested on 2.4.7-p10 (B2B, PHP 8.2) and 2.4.9 (PHP 8.5).
   - PHP 8.1+.
@@ -132,7 +132,12 @@ Read tools (R) run immediately. Change tools (W) need scope `mcp:write` and *Let
 | `catalog_category_bulk_update` | W | propose category texts and meta for up to 200 category × store view rows; one approval, one Revert; HTML and Page Builder warnings |
 | `cms_page_update`, `cms_block_update` | W | propose CMS changes |
 | `config_update` | W | propose configuration changes, one per setting and scope |
-| `customer_update`, `customer_address_update`, `customer_create`, `customer_address_add` | W | propose customer name, email, group, date of birth and address changes, new customers and addresses (needs the PII permission) |
+| `customer_update`, `customer_address_update`, `customer_create`, `customer_address_add`, `customer_address_delete`, `customer_delete` | W | propose customer name, email, group, date of birth, newsletter and address changes, new customers and addresses, deleting addresses (revertible) and accounts (not revertible); needs the PII permission |
+| `sales_order_address_update` | W | propose a change to an order's billing or shipping address (needs the PII permission) |
+| `url_rewrite_search` | R | URL rewrites and redirects, filtered by path, type, store view |
+| `url_rewrite_create`, `url_rewrite_update`, `url_rewrite_delete` | W | propose custom redirects (301/302) and changes to them; product, category and CMS rewrites stay Magento's |
+| `promo_catalog_rule_create`, `promo_catalog_rule_delete` | W | propose a new catalog price rule (SKUs and/or categories) or deleting one; applied like Save and Apply (not on Content Staging stores) |
+| `seo_sitemap_generate` | W | propose generating the XML sitemaps set up in Marketing → Site Map |
 | `api_propose` | W | REST bridge: propose any allowed POST/PUT/DELETE call |
 | `change_apply` | W | approve or reject my proposal in chat (only if enabled) |
 

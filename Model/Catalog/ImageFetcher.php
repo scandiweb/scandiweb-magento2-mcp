@@ -35,7 +35,7 @@ class ImageFetcher
      * @return array{host: string, ip: string}
      * @throws LocalizedException when the URL may not be fetched
      */
-    public function check(string $url): array
+    public function check(string $url, array $extraHosts = []): array
     {
         $parts = parse_url($url);
         if ($parts === false || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])) {
@@ -46,11 +46,11 @@ class ImageFetcher
         }
         $host = strtolower(rtrim($parts['host'], '.'));
         $hosts = $this->config->getImageHosts();
-        if (!$hosts) {
+        if (!$hosts && !$extraHosts) {
             throw new LocalizedException(__('Adding images from a URL is off on this store: no image hosts are allowed. An admin can allow hosts on Scandiweb > Scandiweb AI Connector for Magento > Connect AI.'));
         }
         $allowed = false;
-        foreach ($hosts as $h) {
+        foreach (array_merge($hosts, $extraHosts) as $h) {
             if ($host === $h || str_ends_with($host, '.' . $h)) {
                 $allowed = true;
                 break;
@@ -77,9 +77,10 @@ class ImageFetcher
     /**
      * @return array{bytes: string, sha256: string, size: int, mime: string, extension: string, width: int, height: int}
      */
-    public function fetch(string $url): array
+    /** @param string[] $extraHosts hosts allowed for this call only (video thumbnails from the video provider) */
+    public function fetch(string $url, array $extraHosts = []): array
     {
-        $target = $this->check($url);
+        $target = $this->check($url, $extraHosts);
         $bytes = $this->download($url, $target['host'], $target['ip']);
         if (strlen($bytes) > self::MAX_BYTES) {
             throw new LocalizedException(__('The image is larger than %1 MB.', self::MAX_BYTES / 1048576));

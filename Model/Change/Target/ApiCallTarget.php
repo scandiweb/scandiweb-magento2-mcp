@@ -43,7 +43,7 @@ class ApiCallTarget implements ActionTargetInterface
 
     public function getFields(): array
     {
-        return ['method' => 'text', 'path' => 'text', 'body' => 'text', 'what_happens' => 'text', 'warnings' => 'text', 'undo' => 'text'];
+        return ['method' => 'text', 'path' => 'text', 'store' => 'text', 'body' => 'text', 'what_happens' => 'text', 'warnings' => 'text', 'undo' => 'text'];
     }
 
     public function load(string $ref, ?int $storeId): array
@@ -71,7 +71,11 @@ class ApiCallTarget implements ActionTargetInterface
         if ($reason = RoutePolicy::bodyDenialReason(is_array($body) ? $body : [])) {
             throw new LocalizedException(__($reason));
         }
-        $result = $this->scope->run(fn() => $this->executor->execute($match['route'], $match['path_params'], is_array($body) ? $body : []));
+        $storeId = (int)($payload['store_id'] ?? 0);
+        if ($storeId > 0 && !isset($this->scope->storeViews()[$storeId])) {
+            throw new LocalizedException(__('Store view %1 of this proposal no longer exists.', $storeId));
+        }
+        $result = $this->scope->run(fn() => $this->executor->execute($match['route'], $match['path_params'], is_array($body) ? $body : []), $storeId);
         if ($result === false) {
             // e.g. an email route when the store cannot send mail: Magento reports false instead of throwing
             throw new LocalizedException(__('Magento answered false: %1 %2 did not do its job (for an email: it was not sent). Marked as failed.',
@@ -85,12 +89,14 @@ class ApiCallTarget implements ActionTargetInterface
      *
      * @return array{what_happens: string[], warnings: string[], undo: string}
      */
-    public static function describe(array $route, string $path, array $body): array
+    public static function describe(array $route, string $path, array $body, ?string $store = null): array
     {
         $method = strtoupper((string)$route['method']);
         $lines = [sprintf('Calls %s %s (%s::%s) as the approving admin, with the route\'s own Magento permission.',
             $method, $path, $route['class'], $route['service_method'])];
-        $lines[] = 'Runs in All Store Views (the admin default scope), so a save does not copy values into a store view.';
+        $lines[] = $store === null
+            ? 'Runs in All Store Views (the admin default scope), so a save does not copy values into a store view.'
+            : sprintf('Runs in store view %s: a cart or order belongs to it, and a catalog save stores its values for that store view.', $store);
         if ($body) {
             $keys = [];
             foreach ($body as $key => $value) {
@@ -113,6 +119,25 @@ class ApiCallTarget implements ActionTargetInterface
             'warnings' => $warnings,
             'undo' => 'No automatic undo: reverse it with another call (for example a DELETE of what was created, or a PUT with the old values).',
         ];
+    }
+
+    /** Magento declares some use_config_* flags as int (e.g. use_config_min_sale_qty), so true/false is refused there; 1/0 works for all. */
+    public static function normaliseBody(array $body): array
+    {
+        foreach ($body as $key => $value) {
+            if (is_array($value)) {
+                $body[$key] = self::normaliseBody($value);
+            } elseif (is_bool($value) && is_string($key) && str_starts_with($key, 'use_config_')) {
+                $body[$key] = (int)$value;
+            }
+        }
+        return $body;
+    }
+
+    /** Cart routes need a real store view: a cart made in the admin scope (store 0) cannot be ordered (MSI finds no stock). */
+    public static function needsStoreView(string $path): bool
+    {
+        return (bool)preg_match('#^/V1/(carts|customers/[^/]+/carts)(/|$)#i', $path);
     }
 
     private function route(array $payload): array

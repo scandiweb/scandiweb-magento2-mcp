@@ -102,11 +102,16 @@ class ApiGet implements OptionalToolInterface
         if (strlen($json) > self::MAX_OUTPUT) {
             return ToolOutcome::fail(sprintf('The result is too large (%d bytes). Narrow it with searchCriteria filters or a smaller pageSize.', strlen($json)));
         }
+        $path = (string)$arguments['path'];
+        $note = preg_match('#^/V1/categories/\d+/products|^/V1/products/[^/]+/(links|children)#', $path)
+            ? 'This list comes from the store index: it shows only enabled products and may miss changes until the indexers run (cron). '
+                . 'After a write, check the product itself (catalog_product_get) for its category links or product links.'
+            : null;
         return ToolOutcome::ok([
             'route' => 'GET ' . $match['route']['url'],
             'pii_redacted' => !$this->piiMasker->canSeePii(),
             'result' => $output,
-        ]);
+        ] + ($note ? ['note' => $note] : []));
     }
 
     /**

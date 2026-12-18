@@ -37,7 +37,7 @@ class CustomerGet implements RoleScopedToolInterface
 
     public function aiGuidance(): string
     {
-        return 'One customer account by id: group, website, dates and addresses. Personal data is masked unless the admin role may see it.';
+        return 'One customer account by id: group, website, dates and addresses (each with its id for customer_address_update, and default billing/shipping flags). Personal data is masked unless the admin role may see it.';
     }
 
     public function argumentsSchema(): array
@@ -72,7 +72,8 @@ class CustomerGet implements RoleScopedToolInterface
         }
         $addresses = [];
         foreach ((array)$customer->getAddresses() as $address) {
-            $addresses[] = $this->pii->address([
+            $addressId = (int)$address->getId();
+            $addresses[] = ['id' => $addressId] + $this->pii->address([
                 'name' => trim($address->getFirstname() . ' ' . $address->getLastname()),
                 'company' => $address->getCompany(),
                 'street' => $address->getStreet(),
@@ -81,7 +82,11 @@ class CustomerGet implements RoleScopedToolInterface
                 'postcode' => $address->getPostcode(),
                 'country_id' => $address->getCountryId(),
                 'telephone' => $address->getTelephone(),
-            ]) + ['default_billing' => (bool)$address->isDefaultBilling(), 'default_shipping' => (bool)$address->isDefaultShipping()];
+            ]) + [
+                // The customer's own default ids are reliable; the address flags are not always filled on a repository read.
+                'default_billing' => $addressId === (int)$customer->getDefaultBilling() || (bool)$address->isDefaultBilling(),
+                'default_shipping' => $addressId === (int)$customer->getDefaultShipping() || (bool)$address->isDefaultShipping(),
+            ];
         }
         return ToolOutcome::ok([
             'id' => (int)$customer->getId(),

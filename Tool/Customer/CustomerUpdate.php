@@ -43,7 +43,7 @@ class CustomerUpdate extends AbstractProposeTool
     public function aiGuidance(): string
     {
         return 'Proposes a change to one customer account (customer_id from customer_search): first and last name, email, customer group '
-            . '(group_id by id or name), date of birth. Addresses: customer_address_update / customer_address_add. Nothing changes until a '
+            . '(group_id by id or name), date of birth, newsletter subscription (true/false). Addresses: customer_address_update / customer_address_add / customer_address_delete; deleting the account: customer_delete. Nothing changes until a '
             . 'human approves; Revert puts the old values back. Needs the role permission to see personal data.';
     }
 

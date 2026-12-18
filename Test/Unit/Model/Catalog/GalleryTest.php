@@ -44,7 +44,8 @@ class GalleryTest extends TestCase
             $this->createMock(Filesystem::class),
             $scope,
             $this->createMock(Processor::class),
-            $cache
+            $cache,
+            $this->getMockBuilder(\Magento\Framework\Api\Data\VideoContentInterfaceFactory::class)->disableOriginalConstructor()->getMock()
         );
         $gallery->setRoles(5, ['image' => 'a.jpg', 'thumbnail' => null]);
     }
