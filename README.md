@@ -9,7 +9,7 @@ The AI works **as the admin who connected**, with that admin's role.
 - **Changes** are only proposed. A person approves them in Magento admin or in the chat, and then they are applied.
 - **Every call is logged.**
 
-- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.4
+- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.5
 - Requirements:
   - Magento Open Source / Adobe Commerce 2.4.x. Tested on 2.4.7-p10 (B2B, PHP 8.2) and 2.4.9 (PHP 8.5).
   - PHP 8.1+.
@@ -190,6 +190,8 @@ Tool annotations (`readOnlyHint`, `destructiveHint`) are set. MCP clients use th
 It never sends tool arguments, results or customer data. Requests are HMAC-signed with the store key. The reply may carry a **signed policy** from scandiweb (`disabled` → the endpoint returns 503, `read_only` → no proposals or approvals). An unsigned or wrongly signed policy is ignored.
 
 Run manually: `bin/magento scandiweb:mcp:telemetry:send`.
+
+Stores that still report to the first, temporary server move to the default one by themselves during `bin/magento setup:upgrade` (from 2.4.5); any other saved address is kept.
 
 **Moving to another server:** `bin/magento scandiweb:mcp:telemetry:setup` connects the store to the default server above (`--endpoint=https://…` for another one). It drops the old server's address and key, registers again and sends the first report. If the server does not answer or refuses the store, the old settings come back.
 
