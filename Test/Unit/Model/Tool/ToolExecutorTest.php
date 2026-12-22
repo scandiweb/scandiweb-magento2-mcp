@@ -80,7 +80,7 @@ class ToolExecutorTest extends TestCase
         $environment->method('magentoVersion')->willReturn('2.4.7-p10');
         $environment->method('unmetReason')->willReturnCallback(fn() => $this->unmet);
         return new ToolExecutor($registry, $auth, $config, new SchemaValidator(), $audit, $this->createMock(LoggerInterface::class), $guard, $policy,
-            new ToolAvailability($environment, $policy), ['catalog_product_search' => 'Hidden: not scoped.']);
+            new ToolAvailability($environment, $policy, $this->createMock(\Scandiweb\Mcp\Model\Privacy\CustomerDataGuard::class)), ['catalog_product_search' => 'Hidden: not scoped.']);
     }
 
     private function identity(string $scope = 'mcp:read'): array

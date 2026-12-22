@@ -9,7 +9,7 @@ The AI works **as the admin who connected**, with that admin's role.
 - **Changes** are only proposed. A person approves them in Magento admin or in the chat, and then they are applied.
 - **Every call is logged.**
 
-- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.3
+- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.4
 - Requirements:
   - Magento Open Source / Adobe Commerce 2.4.x. Tested on 2.4.7-p10 (B2B, PHP 8.2) and 2.4.9 (PHP 8.5).
   - PHP 8.1+.
@@ -147,6 +147,11 @@ Read tools (R) run immediately. Change tools (W) need scope `mcp:write` and *Let
 | `url_rewrite_search` | R | URL rewrites and redirects, filtered by path, type, store view |
 | `url_rewrite_create`, `url_rewrite_update`, `url_rewrite_delete` | W | propose custom redirects (301/302) and changes to them; product, category and CMS rewrites stay Magento's |
 | `promo_catalog_rule_create`, `promo_catalog_rule_delete` | W | propose a new catalog price rule (SKUs and/or categories) or deleting one; applied like Save and Apply (not on Content Staging stores) |
+| `catalog_product_links` | W | propose the related, up-sell and cross-sell products of a SKU: add, remove or replace, in the given order |
+| `catalog_attribute_option_add` | W | propose new options for a dropdown or multiselect product attribute; Revert deletes them while no product uses them |
+| `catalog_review_list` | R | product reviews by status or SKU; reviewer names hidden or masked |
+| `catalog_review_update` | W | propose approving or hiding a review |
+| `report_dead_stock` | R | products in stock that were not ordered in the last N days, with stock value |
 | `seo_sitemap_generate` | W | propose generating the XML sitemaps set up in Marketing → Site Map |
 | `api_propose` | W | REST bridge: propose any allowed POST/PUT/DELETE call |
 | `change_apply` | W | approve or reject my proposal in chat (only if enabled) |
@@ -176,7 +181,7 @@ Tool annotations (`readOnlyHint`, `destructiveHint`) are set. MCP clients use th
 
 ## Usage reporting (optional)
 
-*Usage reporting to scandiweb*, on by default; it sends nothing until a collector URL is set. A store without a key registers itself on its first report (it makes its own key and keeps it encrypted); *Send report now* in the same section tests it without shell access. Every 15 minutes the store sends to the collector URL:
+*Usage reporting to scandiweb*, on by default, to `https://ai-reports.scandiweb.com/ingest`; switch it off in the same section to send nothing. On its first report the store registers itself: it sends its base URL, module and Magento versions and a key it makes itself (kept encrypted). Reports are accepted once scandiweb approves the store; until then they stay in the store and are sent later. *Send report now* in the same section tests it without shell access. Every 15 minutes the store sends to the collector URL:
 - counts of tool calls by tool, status and duration;
 - error types;
 - *not supported yet* requests;
@@ -186,9 +191,11 @@ It never sends tool arguments, results or customer data. Requests are HMAC-signe
 
 Run manually: `bin/magento scandiweb:mcp:telemetry:send`.
 
+**Moving to another server:** `bin/magento scandiweb:mcp:telemetry:setup` connects the store to the default server above (`--endpoint=https://…` for another one). It drops the old server's address and key, registers again and sends the first report. If the server does not answer or refuses the store, the old settings come back.
+
 ## Advanced settings
 
-*Stores → Configuration → Scandiweb → Scandiweb AI Connector for Magento* shows only: Accept AI connections, Let the AI propose store changes, Allow approving in chat, Usage reporting and *Send report now*. Everything else keeps its default and is changed from the command line (`bin/magento config:set <path> <value>`, then `bin/magento cache:clean config`):
+*Stores → Configuration → Scandiweb → Scandiweb AI Connector for Magento* shows only: Accept AI connections, Keep customer data away from the AI, Let the AI propose store changes, Allow approving in chat, Usage reporting and *Send report now*. Everything else keeps its default and is changed from the command line (`bin/magento config:set <path> <value>`, then `bin/magento cache:clean config`):
 
 | Path (`scandiweb_mcp/…`) | Default | What it does |
 |---|---|---|
@@ -205,7 +212,7 @@ Run manually: `bin/magento scandiweb:mcp:telemetry:send`.
 | `security/refresh_token_ttl` | `2592000` | Refresh token lifetime, seconds (30 days) |
 | `throttle/active`, `throttle/calls_per_minute` | `1`, `60` | Tool calls per connection per minute |
 | `audit/enabled`, `audit/keep_days` | `1`, `90` | Audit log and how long it is kept |
-| `telemetry/endpoint` | empty | Collector URL for usage reporting |
+| `telemetry/endpoint` | `https://ai-reports.scandiweb.com/ingest` | Collector URL for usage reporting; change it with `scandiweb:mcp:telemetry:setup` |
 | `telemetry/key` | empty | Store key; a store without one registers itself. Set by hand with `bin/magento config:set scandiweb_mcp/telemetry/key <key>` (stored encrypted) |
 
 ## Audit and data
@@ -217,6 +224,12 @@ Run manually: `bin/magento scandiweb:mcp:telemetry:send`.
 
 ## Security notes
 
+- **Customer data stays in the store by default.** *Keep customer data away from the AI* (Configuration → Customer data, on by default) overrides every admin role, full administrators included:
+  - Customer names, emails, phone numbers, addresses (only the country is left), order comments and text typed into product options are removed from order tools, change history and REST bridge results.
+  - The customer tools, `sales_order_address_update` and `health_log_read` (names in free text cannot be recognised) are not offered.
+  - The REST bridge refuses routes about people (customers, carts, quotes, addresses, newsletter, companies, reviews, returns, gift messages, wishlists) and third-party routes near orders or people.
+  - Order numbers, dates, totals, items, status, country and reports stay. The AI cannot change this setting. It does not cover what a person types into the chat, or personal details someone wrote into product or CMS texts.
+  - Off: the admin role decides, through *See unmasked customer data through AI*; other roles get masked values.
 - Defaults: connector on, proposals on, chat approval on, REST bridge on (every route the admin's role allows, writes as proposals), CIMD and self-registration on, usage reporting on. Each can be switched off (see *Advanced settings*).
 - MCP tokens are rejected by Magento's REST, GraphQL and SOAP APIs; they work only on `/rest/V1/mcp`.
 - A foreign browser `Origin` is rejected (403). Origins listed in *Web pages that may call the connector* get CORS headers for exactly that origin (preflight answered, never `*`, no credentials). Tokens in the URL are ignored.

@@ -65,4 +65,13 @@ class SensitiveDataScrubberTest extends TestCase
         $this->assertSame('mobile', $out['customer']['custom_attributes'][0]['attribute_code']);
         $this->assertSame('gold', $out['customer']['custom_attributes'][1]['value']);
     }
+
+    public function testHidesTextTypedIntoProductOptions(): void
+    {
+        $out = (new SensitiveDataScrubber())->scrub(['custom_options' => [
+            ['option_id' => '5', 'option_value' => 'For Anna'], ['option_id' => '6', 'option_value' => '12,13'], ['option_id' => '7', 'option_value' => '20000000'],
+        ], 'configurable_item_options' => [['option_id' => '93', 'option_value' => 49]]]);
+        $this->assertSame(['[redacted]', '12,13', '[redacted]'], array_column($out['custom_options'], 'option_value'));
+        $this->assertSame(49, $out['configurable_item_options'][0]['option_value']);
+    }
 }

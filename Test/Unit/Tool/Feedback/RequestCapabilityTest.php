@@ -35,7 +35,7 @@ class RequestCapabilityTest extends TestCase
         $context = $this->createMock(McpTokenUserContext::class);
         $context->method('getIdentity')->willReturn(['client_id' => 'c1', 'admin_user_id' => 3]);
 
-        (new RequestCapability($resource, new PiiMasker($auth), $context))->invoke([
+        (new RequestCapability($resource, new PiiMasker($auth, $this->createMock(\Scandiweb\Mcp\Model\Privacy\CustomerDataGuard::class)), $context))->invoke([
             'capability' => 'Send SMS to +371 2000 0000 when order ships',
             'category' => 'orders',
             'example_request' => 'Text john@example.com and 29999999 ' . str_repeat('x', 2000),

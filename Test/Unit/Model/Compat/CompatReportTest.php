@@ -45,7 +45,7 @@ class CompatReportTest extends TestCase
         $needs->method('requirements')->willReturn([Requirement::edition(Requirement::B2B)]);
         $stats = $this->createMock(ConnectorToolInterface::class);
         $stats->method('toolName')->willReturn('sales_order_stats');
-        return new CompatReport($env, $version, $p, new ToolAvailability($env, $p), new ToolBox([$plain, $needs, $stats]));
+        return new CompatReport($env, $version, $p, new ToolAvailability($env, $p, $this->createMock(\Scandiweb\Mcp\Model\Privacy\CustomerDataGuard::class)), new ToolBox([$plain, $needs, $stats]));
     }
 
     public function testCurrentTestedStoreHasNoNotices(): void

@@ -81,6 +81,14 @@ class Config
     }
 
     /**
+     * Store-wide: customer data never reaches the AI, whatever the connected admin's role allows.
+     */
+    public function isCustomerDataHidden(): bool
+    {
+        return $this->scopeConfig->isSetFlag(self::PREFIX . 'privacy/hide_customer_data');
+    }
+
+    /**
      * Lets the AI client apply a proposed change when the user confirms in chat. Off: approval only in Magento admin.
      */
     public function isChatApprovalEnabled(): bool

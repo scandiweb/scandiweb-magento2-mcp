@@ -12,6 +12,7 @@ namespace Scandiweb\Mcp\Model\Compat;
 use Scandiweb\Mcp\Api\ConnectorToolInterface;
 use Scandiweb\Mcp\Api\OptionalToolInterface;
 use Scandiweb\Mcp\Api\RequirementsAwareToolInterface;
+use Scandiweb\Mcp\Model\Privacy\CustomerDataGuard;
 use Scandiweb\Mcp\Model\Telemetry\Policy;
 
 /**
@@ -23,7 +24,8 @@ class ToolAvailability
 {
     public function __construct(
         private readonly Environment $environment,
-        private readonly Policy $policy
+        private readonly Policy $policy,
+        private readonly CustomerDataGuard $guard
     ) {
     }
 
@@ -31,6 +33,9 @@ class ToolAvailability
     public function reason(ConnectorToolInterface $tool): ?string
     {
         if ($reason = $this->switchedOffReason($tool->toolName())) {
+            return $reason;
+        }
+        if ($reason = $this->guard->toolReason($tool->toolName())) {
             return $reason;
         }
         if ($tool instanceof RequirementsAwareToolInterface && ($reason = $this->environment->unmetReason($tool->requirements()))) {

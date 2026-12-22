@@ -16,7 +16,7 @@ namespace Scandiweb\Mcp\Model\Compat;
 class ModuleVersion
 {
     public const PACKAGE = 'scandiweb/module-mcp';
-    public const RELEASE = '2.4.3';
+    public const RELEASE = '2.4.4';
 
     private ?string $version = null;
 

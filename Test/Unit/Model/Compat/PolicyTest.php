@@ -95,7 +95,7 @@ class PolicyTest extends TestCase
         ]];
         $env = $this->createMock(Environment::class);
         $env->method('magentoVersion')->willReturn('2.4.7-p10');
-        $a = new ToolAvailability($env, $this->policy());
+        $a = new ToolAvailability($env, $this->policy(), $this->createMock(\Scandiweb\Mcp\Model\Privacy\CustomerDataGuard::class));
         $this->assertStringStartsWith('Switched off by scandiweb: ', $a->switchedOffReason('inventory_low_stock_report'));
         $this->assertNull($a->switchedOffReason('sales_order_stats'), '2.4.7 is outside >=2.4.8');
         $this->assertNotNull($a->switchedOffReason('catalog_product_stats'), 'unreadable range: off everywhere');
@@ -104,6 +104,6 @@ class PolicyTest extends TestCase
         $env2 = $this->createMock(Environment::class);
         $env2->method('magentoVersion')->willReturn('2.4.8-p5');
         $this->assertSame('Switched off by scandiweb on Magento >=2.4.8: Wrong totals on 2.4.8; fixed in 2.0.2.',
-            (new ToolAvailability($env2, $this->policy()))->switchedOffReason('sales_order_stats'));
+            (new ToolAvailability($env2, $this->policy(), $this->createMock(\Scandiweb\Mcp\Model\Privacy\CustomerDataGuard::class)))->switchedOffReason('sales_order_stats'));
     }
 }

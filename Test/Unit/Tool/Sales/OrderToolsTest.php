@@ -36,7 +36,7 @@ class OrderToolsTest extends TestCase
     {
         $authorization = $this->createMock(AuthorizationInterface::class);
         $authorization->method('isAllowed')->willReturn($allowed);
-        return new PiiMasker($authorization);
+        return new PiiMasker($authorization, $this->createMock(\Scandiweb\Mcp\Model\Privacy\CustomerDataGuard::class));
     }
 
     private function scope(): AdminScope

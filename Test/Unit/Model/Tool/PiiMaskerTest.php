@@ -19,7 +19,7 @@ class PiiMaskerTest extends TestCase
     {
         $auth = $this->createMock(AuthorizationInterface::class);
         $auth->method('isAllowed')->with('Scandiweb_Mcp::pii')->willReturn($allowed);
-        return new PiiMasker($auth);
+        return new PiiMasker($auth, $this->createMock(\Scandiweb\Mcp\Model\Privacy\CustomerDataGuard::class));
     }
 
     public function testMasksWithoutPermission(): void

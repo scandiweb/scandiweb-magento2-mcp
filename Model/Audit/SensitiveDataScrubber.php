@@ -20,7 +20,8 @@ class SensitiveDataScrubber
         . 'customer_note$|owner|account_?holder|account_name|account_number|routing_number|^cc_(number|last_?4|cid|ss_issue|exp)|'
         . 'protect_code|^confirmation$|password|token|secret|card|iban/i';
     /** Free text and gift messages: names and phone numbers hide in them. */
-    private const EXTRA_PATTERN = '/(^|_)comment$|^(sender|recipient)$|^message$|additional_info|additional_information/i';
+    private const EXTRA_PATTERN = '/(^|_)comment$|^(sender|recipient)$|^message$|additional_info|additional_information|'
+        . '(^|_)(customer|billing|shipping|recipient|receiver|sender|contact|buyer|payer|full|company|user|nick)_?name$|^nickname$/i';
     private const EMAIL_PATTERN = '/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i';
 
     /** Whether a field name holds personal data (also used to refuse filtering and sorting on it). */
@@ -38,6 +39,10 @@ class SensitiveDataScrubber
             return '[redacted]';
         }
         if ($key !== null && preg_match(self::KEY_PATTERN, $key)) {
+            return '[redacted]';
+        }
+        // What a buyer typed into a product option (engraving, a phone number); ids of chosen options stay.
+        if ($key === 'file_info' || ($key === 'option_value' && !preg_match('/^\d{1,6}(,\d{1,6})*$/', is_scalar($value) ? (string)$value : ''))) {
             return '[redacted]';
         }
         foreach (['attribute_code', 'key'] as $nameKey) {

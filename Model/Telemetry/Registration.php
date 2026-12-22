@@ -24,8 +24,8 @@ use Scandiweb\Mcp\Model\Compat\ModuleVersion;
 class Registration
 {
     public const HEADER = 'X-Scandiweb-Register';
-    private const FLAG_REGISTERED_FOR = 'scandiweb_mcp_telemetry_registered_for';
-    private const KEY_PATH = 'scandiweb_mcp/telemetry/key';
+    public const FLAG_REGISTERED_FOR = 'scandiweb_mcp_telemetry_registered_for';
+    public const KEY_PATH = 'scandiweb_mcp/telemetry/key';
 
     public function __construct(
         private readonly CurlFactory $curlFactory,

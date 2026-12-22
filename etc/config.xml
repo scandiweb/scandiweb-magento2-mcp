@@ -24,6 +24,9 @@
 claude.com
 chatgpt.com</cimd_hosts>
             </security>
+            <privacy>
+                <hide_customer_data>1</hide_customer_data>
+            </privacy>
             <approval>
                 <chat_enabled>1</chat_enabled>
                 <extra_product_attributes/>
@@ -37,7 +40,7 @@ chatgpt.com</cimd_hosts>
             </api_bridge>
             <telemetry>
                 <enabled>1</enabled>
-                <endpoint/>
+                <endpoint>https://ai-reports.scandiweb.com/ingest</endpoint>
                 <key backend_model="Magento\Config\Model\Config\Backend\Encrypted"/>
             </telemetry>
             <throttle>

@@ -27,6 +27,7 @@ When it is installed, the connector is **on**. The AI can propose changes, but *
 Everything needed is on after install. In **Stores → Configuration → Scandiweb → Scandiweb AI Connector for Magento** you can change it:
 
 - **Connector endpoint → Accept AI connections**: Yes by default. No switches the connector off.
+- **Customer data → Keep customer data away from the AI**: Yes by default. The AI gets no customer names, emails, phones, addresses or order comments, whatever the admin's role.
 - **Let the AI propose store changes**: Yes by default. Every change waits for a person to approve it in the admin. No gives read-only access.
 - **Security → Allow AI clients that sign in with a metadata URL**: Yes by default, so Claude and ChatGPT connect without step 4.
 - **Security → Allow AI apps to register themselves (DCR)**: Yes by default, so Microsoft Copilot Studio sets itself up from the MCP address.
@@ -41,7 +42,7 @@ The easiest way through all of this is **Scandiweb → Scandiweb AI Connector fo
 |---|---|
 | **Use the AI connector** | Always: without it the role cannot connect |
 | **Review and approve AI-proposed changes** | If this role approves the AI's changes |
-| **See unmasked customer data through AI** | Only if the AI may see real customer names, emails and phones. Otherwise they are masked |
+| **See unmasked customer data through AI** | Works only when *Customer data → Keep customer data away from the AI* is set to No (it is Yes by default and then wins over every role). Tick it only if the AI may see real customer names, emails and phones. Otherwise they are masked |
 | **Manage AI clients and tokens** | For the person who does step 4 |
 
 The AI can only do what the role can already do in Magento. For example, it sees orders only if the role has *Sales → Orders*.

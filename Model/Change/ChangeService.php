@@ -46,7 +46,8 @@ class ChangeService
         private readonly AdminScope $adminScope,
         private readonly ChangeScope $changeScope,
         private readonly SensitiveDataScrubber $scrubber,
-        private readonly SingleStoreView $singleStoreView
+        private readonly SingleStoreView $singleStoreView,
+        private readonly PiiMasker $pii
     ) {
     }
 
@@ -617,6 +618,9 @@ class ChangeService
         if ($change === null) {
             throw new LocalizedException(__('No such change.'));
         }
+        if (!$this->pii->canSeePii()) {
+            $change = $this->withoutPersonalData($change);
+        }
         $diff = [];
         if (!empty($change['after_values']['batch'])) {
             $diff = $this->batchDiff($change);
@@ -639,21 +643,9 @@ class ChangeService
             'expires_at' => gmdate('Y-m-d H:i:s', $change['expires_at']),
             'decided_via' => $change['decided_via'] ?? null,
             'error' => $change['error'] ?? null,
-            'result' => $this->result($change),
+            'result' => isset($change['result']) ? json_decode((string)$change['result'], true) : null,
             'review_url' => $this->backendUrl->getUrl('scandiweb_mcp/change/view', ['_nosecret' => true, '_query' => ['id' => $change['uuid']]]),
         ];
-    }
-
-    /**
-     * A REST call's result is the raw API response; it reaches the AI as scrubbed as api_get output.
-     */
-    private function result(array $change): mixed
-    {
-        $result = isset($change['result']) && $change['result'] !== null ? json_decode((string)$change['result'], true) : null;
-        if ($result !== null && $change['target_type'] === 'api_call' && !$this->authorization->isAllowed(PiiMasker::RESOURCE)) {
-            return $this->scrubber->scrub($result);
-        }
-        return $result;
     }
 
     /**
@@ -750,12 +742,21 @@ class ChangeService
      */
     public function forViewer(array $change): array
     {
-        if ($this->authorization->isAllowed(\Scandiweb\Mcp\Model\Tool\PiiMasker::RESOURCE)
-            || !(str_starts_with((string)$change['target_type'], 'customer') || $change['target_type'] === 'api_call')) {
+        return $this->authorization->isAllowed(PiiMasker::RESOURCE) ? $change : $this->withoutPersonalData($change);
+    }
+
+    private function withoutPersonalData(array $change): array
+    {
+        if (!str_starts_with((string)$change['target_type'], 'customer') && !in_array($change['target_type'], ['api_call', 'order_address'], true)) {
             return $change;
         }
         foreach (['before_values', 'after_values'] as $key) {
-            $change[$key] = (array)$this->scrubber->scrub((array)$change[$key]);
+            $values = (array)$change[$key];
+            // The REST body is stored as JSON text, where field names are not seen as keys.
+            if (is_string($values['body'] ?? null) && is_array($body = json_decode($values['body'], true))) {
+                $values['body'] = (string)json_encode($this->scrubber->scrub($body), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+            $change[$key] = (array)$this->scrubber->scrub($values);
         }
         if (!empty($change['result'])) {
             $decoded = json_decode((string)$change['result'], true);

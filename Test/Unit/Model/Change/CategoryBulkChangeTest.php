@@ -159,7 +159,7 @@ class CategoryBulkChangeTest extends TestCase
         $admin->method('forAdmin')->willReturn($role);
         return new ChangeService($this->repo, new TargetPool([new BatchTarget($this->rowTarget(), 'category_bulk', 'Category', 'categories')]),
             $auth, $url, $clock, $this->createMock(LoggerInterface::class), $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class),
-            $admin, $this->createMock(ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber(), $this->singleStore ?? new \Scandiweb\Mcp\Model\Catalog\SingleStoreView($this->createMock(\Magento\Store\Model\StoreManagerInterface::class)));
+            $admin, $this->createMock(ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber(), $this->singleStore ?? new \Scandiweb\Mcp\Model\Catalog\SingleStoreView($this->createMock(\Magento\Store\Model\StoreManagerInterface::class)), $this->createMock(\Scandiweb\Mcp\Model\Tool\PiiMasker::class));
     }
 
     private function propose(array $rows, ?RoleScope $role = null): array

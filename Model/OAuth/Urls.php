@@ -22,7 +22,9 @@ class Urls
 
     public function getIssuer(): string
     {
-        return rtrim($this->storeManager->getDefaultStoreView()->getBaseUrl(UrlInterface::URL_TYPE_WEB), '/');
+        // Always the secure base URL: without it the issuer follows the request's own https detection, which can differ
+        // between the admin (authorize, iss) and the storefront (discovery) behind a CDN, and clients reject a mismatched iss.
+        return rtrim($this->storeManager->getDefaultStoreView()->getBaseUrl(UrlInterface::URL_TYPE_WEB, true), '/');
     }
 
     public function getResource(): string

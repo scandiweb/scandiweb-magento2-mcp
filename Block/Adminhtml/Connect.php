@@ -80,6 +80,9 @@ class Connect extends Template
             'images' => ($hosts = $this->config->getImageHosts())
                 ? ['ok' => true, 'text' => (string)__('The AI may add product and category images from: %1.', implode(', ', $hosts))]
                 : ['ok' => false, 'text' => (string)__('Images from URLs are off: no image hosts are allowed yet.'), 'fix' => 'images'],
+            'privacy' => $this->config->isCustomerDataHidden()
+                ? ['ok' => true, 'text' => (string)__('Customer data stays in your store: the AI gets no names, emails, phone numbers, addresses or order comments, for any admin role.')]
+                : ['ok' => true, 'text' => (string)__('Customer data follows the admin role: roles with "See unmasked customer data through AI" send real customer details to the AI.')],
             'write' => $this->config->isWritingAllowed()
                 ? ['ok' => true, 'text' => (string)__('The AI may propose changes; each one waits for approval in AI proposed changes.')]
                 : ['ok' => true, 'text' => (string)__('Read-only: the AI cannot propose changes (Settings → Let the AI propose store changes).')],

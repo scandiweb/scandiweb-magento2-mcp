@@ -37,6 +37,14 @@
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
             </group>
+            <group id="privacy" translate="label" sortOrder="12" showInDefault="1">
+                <label>Customer data</label>
+                <field id="hide_customer_data" translate="label comment" type="select" sortOrder="10" showInDefault="1">
+                    <label>Keep customer data away from the AI</label>
+                    <comment>Yes by default, for every admin role. The AI gets no customer names, emails, phone numbers, addresses or order comments, and the customer tools are off. Orders, totals and reports still work. No: each admin role decides ("See unmasked customer data through AI"); other roles get masked values.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+            </group>
             <group id="approval" translate="label" sortOrder="15" showInDefault="1">
                 <label>Approving AI changes</label>
                 <field id="chat_enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">

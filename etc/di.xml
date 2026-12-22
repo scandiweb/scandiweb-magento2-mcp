@@ -18,6 +18,7 @@
                 <item name="scandiweb_mcp_client_revoke" xsi:type="object">Scandiweb\Mcp\Console\Command\ClientRevoke</item>
                 <item name="scandiweb_mcp_client_scopes" xsi:type="object">Scandiweb\Mcp\Console\Command\ClientScopes</item>
                 <item name="scandiweb_mcp_telemetry_send" xsi:type="object">Scandiweb\Mcp\Console\Command\TelemetrySend</item>
+                <item name="scandiweb_mcp_telemetry_setup" xsi:type="object">Scandiweb\Mcp\Console\Command\TelemetrySetup</item>
             </argument>
         </arguments>
     </type>
@@ -84,6 +85,11 @@
                 <item name="report_store_overview" xsi:type="object">Scandiweb\Mcp\Tool\Report\StoreOverview</item>
                 <item name="report_period_compare" xsi:type="object">Scandiweb\Mcp\Tool\Report\PeriodCompare</item>
                 <item name="report_bestsellers" xsi:type="object">Scandiweb\Mcp\Tool\Report\Bestsellers</item>
+                <item name="report_dead_stock" xsi:type="object">Scandiweb\Mcp\Tool\Report\DeadStock</item>
+                <item name="catalog_product_links" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductLinks</item>
+                <item name="catalog_attribute_option_add" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\AttributeOptionAdd</item>
+                <item name="catalog_review_list" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ReviewList</item>
+                <item name="catalog_review_update" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ReviewUpdate</item>
                 <item name="report_sales_by_method" xsi:type="object">Scandiweb\Mcp\Tool\Report\SalesByMethod</item>
                 <item name="report_coupon_usage" xsi:type="object">Scandiweb\Mcp\Tool\Report\CouponUsage</item>
                 <item name="report_refunds_tax" xsi:type="object">Scandiweb\Mcp\Tool\Report\RefundsTax</item>
@@ -224,6 +230,9 @@
                 <item name="url_rewrite_action" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\UrlRewriteActionTarget</item>
                 <item name="catalog_rule_action" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CatalogRuleActionTarget</item>
                 <item name="sitemap_generate" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\SitemapTarget</item>
+                <item name="product_links" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ProductLinksTarget</item>
+                <item name="attribute_option_add" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\AttributeOptionTarget</item>
+                <item name="review_status" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ReviewStatusTarget</item>
                 <item name="category_image" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CategoryImageTarget</item>
                 <item name="customer" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CustomerTarget</item>
                 <item name="customer_address" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CustomerAddressTarget</item>

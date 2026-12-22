@@ -11,6 +11,7 @@ namespace Scandiweb\Mcp\Model\Api;
 
 use Magento\Framework\AuthorizationInterface;
 use Scandiweb\Mcp\Model\Config;
+use Scandiweb\Mcp\Model\Privacy\CustomerDataGuard;
 
 /**
  * Three gates for a REST route through the bridge: never on the blocklist, enabled by the store admin,
@@ -124,6 +125,9 @@ class RoutePolicy
         }
         if ($reason = $this->blockedReason($route)) {
             return $reason;
+        }
+        if ($this->config->isCustomerDataHidden() && CustomerDataGuard::isCustomerRoute($route)) {
+            return CustomerDataGuard::REASON;
         }
         if (!$this->isEnabledInStore($route)) {
             return sprintf('%s %s is not enabled for the AI connector on this store (Stores → Configuration → Scandiweb AI Connector for Magento → REST bridge).', $route['method'], $route['url']);

@@ -10,28 +10,40 @@ declare(strict_types=1);
 namespace Scandiweb\Mcp\Model\Tool;
 
 use Magento\Framework\AuthorizationInterface;
+use Scandiweb\Mcp\Model\Privacy\CustomerDataGuard;
 
 /**
- * Customer data leaves the store only masked, unless the admin role explicitly has Scandiweb_Mcp::pii.
+ * Customer data leaves the store only masked, unless the admin role explicitly has Scandiweb_Mcp::pii. When the store
+ * keeps customer data away from the AI (CustomerDataGuard) it is removed for every role, not masked.
  */
 class PiiMasker
 {
     public const RESOURCE = 'Scandiweb_Mcp::pii';
     private ?bool $allowed = null;
 
-    public function __construct(private readonly AuthorizationInterface $authorization)
+    public function __construct(
+        private readonly AuthorizationInterface $authorization,
+        private readonly CustomerDataGuard $guard
+    ) {
+    }
+
+    public function isHidden(): bool
     {
+        return $this->guard->isHidden();
     }
 
     public function canSeePii(): bool
     {
-        return $this->allowed ??= $this->authorization->isAllowed(self::RESOURCE);
+        return !$this->isHidden() && ($this->allowed ??= $this->authorization->isAllowed(self::RESOURCE));
     }
 
     public function email(?string $email): ?string
     {
         if ($email === null || $email === '' || $this->canSeePii()) {
             return $email;
+        }
+        if ($this->isHidden()) {
+            return CustomerDataGuard::HIDDEN;
         }
         [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
         return mb_substr($local, 0, 1) . '***@' . ($domain !== '' ? mb_substr($domain, 0, 1) . '***' . strrchr($domain, '.') : '***');
@@ -42,6 +54,9 @@ class PiiMasker
         if ($name === null || $name === '' || $this->canSeePii()) {
             return $name;
         }
+        if ($this->isHidden()) {
+            return CustomerDataGuard::HIDDEN;
+        }
         return implode(' ', array_map(fn($p) => mb_substr($p, 0, 1) . '.', preg_split('/\s+/', trim($name)) ?: []));
     }
 
@@ -49,6 +64,9 @@ class PiiMasker
     {
         if ($phone === null || $phone === '' || $this->canSeePii()) {
             return $phone;
+        }
+        if ($this->isHidden()) {
+            return CustomerDataGuard::HIDDEN;
         }
         $digits = preg_replace('/\D/', '', $phone);
         return '***' . substr((string)$digits, -2);
@@ -64,7 +82,7 @@ class PiiMasker
         if (!$this->canSeePii()) {
             $text = (string)preg_replace_callback('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', fn(array $m) => (string)$this->email($m[0]), $text);
         }
-        return $text;
+        return $this->isHidden() ? $this->withoutNumbers($text) : $text;
     }
 
     /**
@@ -83,6 +101,9 @@ class PiiMasker
      */
     public function comment(string $text): string
     {
+        if ($this->isHidden() && trim($text) !== '') {
+            return CustomerDataGuard::HIDDEN;
+        }
         $text = $this->text($text);
         return $this->canSeePii() ? $text : $this->withoutNumbers($text);
     }
@@ -125,6 +146,9 @@ class PiiMasker
     {
         if ($this->canSeePii()) {
             return $address;
+        }
+        if ($this->isHidden()) {
+            return ['country_id' => $address['country_id'] ?? null, 'hidden' => true];
         }
         return [
             'city' => $address['city'] ?? null,

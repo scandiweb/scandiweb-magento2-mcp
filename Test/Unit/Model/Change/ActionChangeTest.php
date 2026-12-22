@@ -55,7 +55,7 @@ class ActionChangeTest extends TestCase
         $clock = $this->createMock(Clock::class);
         $clock->method('now')->willReturn(1_800_000_000);
         return new ChangeService($repo, new TargetPool([$action]), $auth, $url, $clock, $this->createMock(LoggerInterface::class), $this->createMock(\Scandiweb\Mcp\Model\Telemetry\Policy::class),
-            $this->allScope(), $this->createMock(\Scandiweb\Mcp\Model\Acl\ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber(), $this->singleStore ?? new \Scandiweb\Mcp\Model\Catalog\SingleStoreView($this->createMock(\Magento\Store\Model\StoreManagerInterface::class)));
+            $this->allScope(), $this->createMock(\Scandiweb\Mcp\Model\Acl\ChangeScope::class), new \Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber(), $this->singleStore ?? new \Scandiweb\Mcp\Model\Catalog\SingleStoreView($this->createMock(\Magento\Store\Model\StoreManagerInterface::class)), new \Scandiweb\Mcp\Model\Tool\PiiMasker($auth, $this->createMock(\Scandiweb\Mcp\Model\Privacy\CustomerDataGuard::class)));
     }
 
     public function testProposeApproveRunsOnceAndStoresResult(): void
@@ -81,7 +81,7 @@ class ActionChangeTest extends TestCase
         $c = $svc->proposeAction(['client_id' => 'c', 'admin_user_id' => 1], 'api_propose', 'api_call', 'GET /V1/x', 'x', ['method' => 'POST', 'path' => '/V1/x', 'body' => '{}'], null);
         $this->assertSame(['id' => 5, 'email' => '[redacted]', 'note' => 'mail [email]'], $svc->approve($c['change_id'], 1, 'admin')['result']);
         $this->acl[] = 'Scandiweb_Mcp::pii';
-        $this->assertSame('jane@shop.test', $svc->present($repo->get($c['change_id']))['result']['email']);
+        $this->assertSame('jane@shop.test', $this->service($action, $repo)->present($repo->get($c['change_id']))['result']['email']);
     }
 
     public function testApproverNeedsRouteAcl(): void

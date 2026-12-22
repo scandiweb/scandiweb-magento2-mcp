@@ -92,7 +92,7 @@ class ApiGet implements OptionalToolInterface
             return ToolOutcome::fail($reason);
         }
         if (!$this->piiMasker->canSeePii() && ($field = self::personalFilter((array)($arguments['query'] ?? [])))) {
-            return ToolOutcome::fail(sprintf('Filtering or sorting by "%s" needs the role permission to see personal data; the values would be masked anyway.', $field));
+            return ToolOutcome::fail($this->piiMasker->isHidden() ? \Scandiweb\Mcp\Model\Privacy\CustomerDataGuard::REASON : sprintf('Filtering or sorting by "%s" needs the role permission to see personal data; the values would be masked anyway.', $field));
         }
         $output = $this->executor->execute($match['route'], $match['path_params'], (array)($arguments['query'] ?? []));
         if (!$this->piiMasker->canSeePii()) {

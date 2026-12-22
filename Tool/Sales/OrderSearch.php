@@ -43,7 +43,7 @@ class OrderSearch extends AbstractReadTool implements RoleScopedToolInterface
     public function aiGuidance(): string
     {
         return 'Find orders by status, date range, order number, customer email or minimum total. Newest first. Dates are compared in UTC, as in sales_order_stats. '
-            . 'Customer names and emails are masked unless the admin role may see personal data; without that permission the customer_email filter is refused. '
+            . 'Customer names and emails are hidden or masked unless the store and the admin role allow personal data; the customer_email filter is then refused. '
             . 'Use sales_order_get for items and addresses.';
     }
 
@@ -72,7 +72,7 @@ class OrderSearch extends AbstractReadTool implements RoleScopedToolInterface
     public function invoke(array $arguments): ToolOutcome
     {
         if (($arguments['customer_email'] ?? '') !== '' && !$this->pii->canSeePii()) {
-            return ToolOutcome::fail('Your admin role may not see personal data (' . PiiMasker::RESOURCE . '), so it cannot search orders by email address.');
+            return ToolOutcome::fail($this->pii->isHidden() ? \Scandiweb\Mcp\Model\Privacy\CustomerDataGuard::REASON : 'Your admin role may not see personal data (' . PiiMasker::RESOURCE . '), so it cannot search orders by email address.');
         }
         $filters = [];
         foreach (['status', 'increment_id', 'customer_email', 'store_id'] as $field) {
