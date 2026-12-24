@@ -28,7 +28,8 @@ class RevokeTokensOnAdminChange implements ObserverInterface
         if (!$user || !$user->getId() || $user->isObjectNew()) {
             return;
         }
-        if ($user->dataHasChangedFor('password') || ($user->dataHasChangedFor('is_active') && !$user->getIsActive())
+        // After a role edit Magento saves the admin with the password unset (Session::refreshAcl); that is not a password change.
+        if (($user->getData('password') && $user->dataHasChangedFor('password')) || ($user->dataHasChangedFor('is_active') && !$user->getIsActive())
             || ($user->dataHasChangedFor('lock_expires') && $user->getLockExpires())) {
             self::revokeAll($this->resource, (int)$user->getId());
         }

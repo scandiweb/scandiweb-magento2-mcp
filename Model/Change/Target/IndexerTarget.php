@@ -21,6 +21,8 @@ use Scandiweb\Mcp\Model\Health\StoreHealth;
  */
 class IndexerTarget implements ActionTargetInterface
 {
+    /** StateInterface::STATUS_SUSPENDED, missing before 2.4.7 */
+    private const SUSPENDED = 'suspended';
     public const TYPE = 'indexer_reindex';
     public const MODES = ['invalidate', 'reindex_now'];
     // Tiny on any store (one row per store scope); everything else goes through cron.
@@ -87,7 +89,7 @@ class IndexerTarget implements ActionTargetInterface
         foreach ($ids as $id) {
             $indexer = $this->health->indexer($id);
             $status = (string)$indexer->getStatus();
-            if ($status === StateInterface::STATUS_WORKING || $status === StateInterface::STATUS_SUSPENDED) {
+            if ($status === StateInterface::STATUS_WORKING || $status === self::SUSPENDED) {
                 throw new LocalizedException(__('Indexer %1 is %2 right now; try again when it is finished.', $id, $status));
             }
             if ($mode === 'invalidate' && $status === StateInterface::STATUS_INVALID) {

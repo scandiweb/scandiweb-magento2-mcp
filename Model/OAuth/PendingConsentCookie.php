@@ -46,6 +46,13 @@ class PendingConsentCookie
      */
     public function pendingId(): ?string
     {
+        // The login on the consent URL itself: the cookie is only being set in this response.
+        if ($this->request->isPost() && $this->request->getFullActionName() === 'scandiweb_mcp_oauth_authorize') {
+            $id = (string)$this->request->getParam('request');
+            if ($id !== '' && $this->pending->load($id) !== null) {
+                return $id;
+            }
+        }
         $id = (string)$this->cookieManager->getCookie(PendingAuthorization::COOKIE);
         if ($id === '') {
             return null;

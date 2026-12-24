@@ -20,11 +20,13 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\LocalizedException;
 use PHPUnit\Framework\TestCase;
 use Scandiweb\Mcp\Model\Change\Target\ConfigTarget;
+use Scandiweb\Mcp\Model\Content\ConfigPageCache;
 use Scandiweb\Mcp\Model\StoreConfig\FieldResolver;
 
 class ConfigTargetTest extends TestCase
 {
     private ?\Magento\Framework\App\Config\ScopeConfigInterface $scopeConfig = null;
+    private ?ConfigPageCache $pageCache = null;
     private array $writes = [];
     private ?string $locked = null;
 
@@ -41,7 +43,30 @@ class ConfigTargetTest extends TestCase
             $this->writes[] = ['delete', ...$args];
         });
         return new ConfigTarget($fields, $this->createMock(ResourceConnection::class), $writer,
-            $this->createMock(TypeListInterface::class), $this->createMock(ReinitableConfigInterface::class), $this->scopeConfig ?? $this->createMock(\Magento\Framework\App\Config\ScopeConfigInterface::class));
+            $this->createMock(TypeListInterface::class), $this->createMock(ReinitableConfigInterface::class), $this->scopeConfig ?? $this->createMock(\Magento\Framework\App\Config\ScopeConfigInterface::class),
+            $this->pageCache ?? $this->pageChoice());
+    }
+
+    private function pageChoice(): ConfigPageCache
+    {
+        $cache = $this->createMock(ConfigPageCache::class);
+        $cache->method('isPageChoice')->willReturn(true);
+        return $cache;
+    }
+
+    public function testPagesServedBeforeTheChangeArePurgedAfterIt(): void
+    {
+        $this->pageCache = $this->createMock(ConfigPageCache::class);
+        $this->pageCache->method('servedPages')->willReturnCallback(fn() => $this->writes === [] ? ['home'] : ['new-home']);
+        $this->pageCache->expects($this->once())->method('afterChange')->with('web/default/cms_home_page', ['home']);
+        $this->target()->apply('web/default/cms_home_page@default:0', null, ['value' => 'new-home']);
+    }
+
+    public function testOtherSettingsWarnAboutCachedPages(): void
+    {
+        $this->pageCache = $this->createMock(ConfigPageCache::class);
+        $lines = $this->target()->advise('catalog/frontend/list_mode@default:0', null, ['value' => ''], ['value' => 'grid']);
+        $this->assertStringContainsString('health_cache_flush', end($lines));
     }
 
     public function testAdviceShowsWhatShoppersSee(): void

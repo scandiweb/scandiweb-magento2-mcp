@@ -33,13 +33,13 @@ class EnvironmentTest extends TestCase
 
     public function testTestedRange(): void
     {
-        foreach (['2.4.6-p15', '2.4.7-p10', '2.4.8-p5', '2.4.9'] as $v) {
+        foreach (['2.4.4-p13', '2.4.5-p14', '2.4.6-p15', '2.4.7-p10', '2.4.8-p5', '2.4.9'] as $v) {
             $this->assertTrue($this->env($v)->isTestedVersion(), $v);
             $this->assertNull($this->env($v)->untestedNotice());
         }
-        foreach (['2.4.5-p3', '2.4.10', '2.5.0'] as $v) {
+        foreach (['2.4.3-p3', '2.4.10', '2.5.0'] as $v) {
             $this->assertFalse($this->env($v)->isTestedVersion(), $v);
-            $this->assertStringContainsString("Magento $v is outside the versions this AI connector is tested on (2.4.6 – 2.4.9)", $this->env($v)->untestedNotice());
+            $this->assertStringContainsString("Magento $v is outside the versions this AI connector is tested on (2.4.4 – 2.4.9)", $this->env($v)->untestedNotice());
         }
         $this->assertStringContainsString('could not be read', $this->env('UNKNOWN')->untestedNotice());
     }

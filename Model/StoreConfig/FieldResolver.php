@@ -23,6 +23,9 @@ class FieldResolver
 {
     private const BLOCKED_SECTIONS = ['scandiweb_mcp', 'admin', 'web', 'dev', 'system', 'oauth', 'webapi', 'twofactorauth', 'crontab', 'cron', 'security',
         'trans_email', 'contact', 'smtp'];
+    /** Page choices inside a blocked section; the rest of "web" (URLs, cookies, HTTPS) stays closed. */
+    private const WRITABLE_IN_BLOCKED = ['web/default/cms_home_page', 'web/default/cms_no_route', 'web/default/cms_no_cookies',
+        'web/default/show_cms_breadcrumbs'];
     /** In payment and shipping sections only these fields: where money goes (bank details, gateway mode, URLs) stays in the admin. */
     private const MONEY_SECTIONS = ['payment', 'carriers'];
     private const MONEY_WRITABLE_FIELDS = ['title', 'name', 'active', 'sort_order', 'min_order_total', 'max_order_total', 'price', 'handling_fee',
@@ -76,7 +79,8 @@ class FieldResolver
 
         $whyNot = null;
         $field = explode('/', $path)[2];
-        if (in_array($section, self::BLOCKED_SECTIONS, true) || preg_match('/smtp|mailer/i', $section)) {
+        if (!in_array($path, self::WRITABLE_IN_BLOCKED, true)
+            && (in_array($section, self::BLOCKED_SECTIONS, true) || preg_match('/smtp|mailer/i', $section))) {
             $whyNot = 'This section is never changeable through the AI connector.';
         } elseif ($section === 'design') {
             // Magento keeps these in Content → Design → Configuration (design config grid), not in Stores → Configuration.

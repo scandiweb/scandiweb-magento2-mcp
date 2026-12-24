@@ -197,7 +197,8 @@ class SalesReport
         return null;
     }
 
-    public function scopeLabel(?array $storeIds): array|string
+    /** @return array<int, array<string, mixed>>|string */
+    public function scopeLabel(?array $storeIds): mixed
     {
         if ($storeIds === null) {
             return 'all stores';

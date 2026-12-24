@@ -25,7 +25,8 @@ use Scandiweb\Mcp\Model\Tool\PiiMasker;
 
 /**
  * Writes never happen when the AI asks. The AI proposes; a human approves; only then the change is applied,
- * after checking that nobody changed the same fields in the meantime. Every applied change can be reverted.
+ * after checking that nobody changed the same fields in the meantime. Changed values can be put back;
+ * actions (e.g. REST calls) only where their target says so.
  */
 class ChangeService
 {

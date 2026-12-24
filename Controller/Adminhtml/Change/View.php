@@ -11,8 +11,7 @@ namespace Scandiweb\Mcp\Controller\Adminhtml\Change;
 
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\Action\HttpPostActionInterface;
-use Magento\Framework\Controller\Result\Raw;
-use Magento\Framework\Controller\Result\Redirect;
+use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Scandiweb\Mcp\Model\Change\BatchConflictException;
 use Scandiweb\Mcp\Model\Content\PageBuilderHtml;
@@ -25,7 +24,7 @@ class View extends AbstractChange implements HttpGetActionInterface, HttpPostAct
 {
     protected $_publicActions = ['view'];
 
-    public function execute(): Raw|Redirect
+    public function execute(): ResultInterface
     {
         $uuid = (string)$this->getRequest()->getParam('id');
         if ($this->getRequest()->isPost()) {
@@ -58,7 +57,7 @@ class View extends AbstractChange implements HttpGetActionInterface, HttpPostAct
         $diff = '';
         $inherits = $change['target_type'] === 'category' && $change['store_id'];
         $config = $change['target_type'] === 'config';
-        foreach ($isAction || $isBatch ? [] : $change['after_values'] as $field => $after) {
+        foreach ($isAction || $isBatch || $change['target_type'] === 'api_call' ? [] : $change['after_values'] as $field => $after) {
             $before = $change['before_values'][$field] ?? null;
             $risks = is_string($after) ? \Scandiweb\Mcp\Model\Change\HtmlRisk::scan($after, is_string($before) ? $before : null) : [];
             $diff .= '<tr><td><b>' . $this->e($field) . '</b>'

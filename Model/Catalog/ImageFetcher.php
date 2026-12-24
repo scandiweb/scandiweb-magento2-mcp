@@ -186,7 +186,8 @@ class ImageFetcher
         $curl->setOption(CURLOPT_RESOLVE, [sprintf('%s:443:%s', $host, str_contains($ip, ':') ? '[' . $ip . ']' : $ip)]);
         $curl->setOption(CURLOPT_MAXFILESIZE, self::MAX_BYTES);
         $curl->setOption(CURLOPT_NOPROGRESS, false);
-        $curl->setOption(CURLOPT_XFERINFOFUNCTION, fn($ch, $total, $now) => $now > self::MAX_BYTES ? 1 : 0);
+        // not CURLOPT_XFERINFOFUNCTION: PHP 8.1 does not have it
+        $curl->setOption(CURLOPT_PROGRESSFUNCTION, fn($ch, $total, $now) => $now > self::MAX_BYTES ? 1 : 0);
         try {
             $curl->get($url);
         } catch (\Exception $e) {

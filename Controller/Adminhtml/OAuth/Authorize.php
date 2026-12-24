@@ -16,7 +16,7 @@ use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
-use Magento\Framework\Controller\Result\Redirect;
+use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\Escaper;
 use Scandiweb\Mcp\Model\Acl\AdminScope;
@@ -50,7 +50,7 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
         parent::__construct($context);
     }
 
-    public function execute(): Raw|Redirect
+    public function execute(): ResultInterface
     {
         $id = (string)($this->getRequest()->getParam('request') ?: $this->pendingConsent->pendingId());
         $this->pendingConsent->forget();

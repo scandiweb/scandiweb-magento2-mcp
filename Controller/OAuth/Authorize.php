@@ -14,8 +14,8 @@ use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
-use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Controller\Result\RedirectFactory;
+use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Escaper;
 use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\OAuth\AuthorizeRequestValidator;
@@ -41,7 +41,7 @@ class Authorize implements HttpGetActionInterface
     ) {
     }
 
-    public function execute(): Redirect|Raw
+    public function execute(): ResultInterface
     {
         if (!$this->config->isServerEnabled()) {
             return $this->errorPage('The AI connector is disabled on this store.', 404);

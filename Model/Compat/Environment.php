@@ -17,12 +17,12 @@ use Scandiweb\Mcp\Model\Inventory\Msi;
 /**
  * The one place that knows which Magento this is: version, edition and the optional modules the tools care about.
  * Tools never ask "which Magento is this?" themselves; they declare Requirements and this class checks them.
- * Built only on @api calls that are the same in 2.4.6–2.4.9 (ProductMetadataInterface, Module\Manager).
+ * Built only on @api calls that are the same in 2.4.4–2.4.9 (ProductMetadataInterface, Module\Manager).
  */
 class Environment
 {
     /** Magento release lines this connector is tested on (docs/compatibility.md). Others work, with a notice. */
-    public const TESTED_LINES = ['2.4.6', '2.4.7', '2.4.8', '2.4.9'];
+    public const TESTED_LINES = ['2.4.4', '2.4.5', '2.4.6', '2.4.7', '2.4.8', '2.4.9'];
 
     public const MSI = 'msi';
     public const ROLE_SCOPES = 'role_scopes';

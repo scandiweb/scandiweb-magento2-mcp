@@ -47,7 +47,7 @@ class ProductAttributeRules
     /**
      * @return array{kind: string, options: array<string, string>}|string definition, or the reason it is refused
      */
-    public function resolve(string $code): array|string
+    public function resolve(string $code): mixed
     {
         return $this->cache[$code] ??= $this->lookup($code);
     }

@@ -3,7 +3,7 @@
 Connect Claude (or another MCP client) to your Magento store in about 10 minutes.
 
 **You need:**
-- Magento Open Source or Adobe Commerce 2.4.6 or newer (tested 2.4.6 – 2.4.9), PHP 8.1 or newer.
+- Magento Open Source or Adobe Commerce 2.4.4 or newer (tested 2.4.4 – 2.4.9), PHP 8.1 or newer. Magento 2.4.4 and 2.4.5 also run on PHP 7.4; the connector does not, so switch such a store to PHP 8.1 first.
 - The store on a public **https** address. Claude connects from the internet.
 - A Magento admin user who may change configuration and user roles.
 

@@ -17,6 +17,7 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\LocalizedException;
 use Scandiweb\Mcp\Model\Change\AdvisingTargetInterface;
 use Scandiweb\Mcp\Model\Change\ScopedAclTargetInterface;
+use Scandiweb\Mcp\Model\Content\ConfigPageCache;
 use Scandiweb\Mcp\Model\StoreConfig\FieldResolver;
 
 /**
@@ -32,7 +33,8 @@ class ConfigTarget implements ScopedAclTargetInterface, AdvisingTargetInterface
         private readonly WriterInterface $writer,
         private readonly TypeListInterface $cacheTypes,
         private readonly ReinitableConfigInterface $reinitableConfig,
-        private readonly ScopeConfigInterface $scopeConfig
+        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly ConfigPageCache $pageCache
     ) {
     }
 
@@ -88,6 +90,7 @@ class ConfigTarget implements ScopedAclTargetInterface, AdvisingTargetInterface
             throw new LocalizedException(__('%1: %2', $r['path'], $locked));
         }
         $value = $values['value'] ?? null;
+        $served = $this->pageCache->servedPages($r['path']);
         if ($value === null) {
             $this->writer->delete($r['path'], $r['scope'], $r['scope_id']);
         } else {
@@ -95,6 +98,7 @@ class ConfigTarget implements ScopedAclTargetInterface, AdvisingTargetInterface
         }
         $this->cacheTypes->cleanType('config');
         $this->reinitableConfig->reinit();
+        $this->pageCache->afterChange($r['path'], $served);
     }
 
     /**
@@ -114,6 +118,9 @@ class ConfigTarget implements ScopedAclTargetInterface, AdvisingTargetInterface
         }
         if (array_key_exists('value', $after) && $after['value'] === null) {
             $lines[] = 'After approval this scope inherits again from the parent scope.';
+        }
+        if (!$this->pageCache->isPageChoice($r['path'])) {
+            $lines[] = 'If this setting changes how the storefront looks, already cached pages keep the old version until the page cache is flushed (health_cache_flush with invalidated: true).';
         }
         return $lines;
     }
