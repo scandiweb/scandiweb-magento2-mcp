@@ -17,9 +17,12 @@ use Magento\Framework\App\Config\ReinitableConfigInterface;
 use Magento\Framework\App\Config\Storage\WriterInterface;
 use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Exception\LocalizedException;
+use Scandiweb\Mcp\Model\Config;
+use Scandiweb\Mcp\Model\Connect\ConnectionCheck;
+use Scandiweb\Mcp\Model\OAuth\Urls;
 
 /**
- * "Switch on" from the Connect AI page, for a connector an admin switched off on purpose (so it is never re-enabled just by opening the page).
+ * Buttons of the Connect AI page: the connection check, and "Switch on" for a connector an admin switched off on purpose (so it is never re-enabled just by opening the page).
  */
 class Post extends Action implements HttpPostActionInterface
 {
@@ -29,7 +32,10 @@ class Post extends Action implements HttpPostActionInterface
         Context $context,
         private readonly WriterInterface $writer,
         private readonly ReinitableConfigInterface $reinitableConfig,
-        private readonly TypeListInterface $cacheTypes
+        private readonly TypeListInterface $cacheTypes,
+        private readonly ConnectionCheck $check,
+        private readonly Config $config,
+        private readonly Urls $urls
     ) {
         parent::__construct($context);
     }
@@ -38,7 +44,9 @@ class Post extends Action implements HttpPostActionInterface
     {
         $do = (string)$this->getRequest()->getParam('do');
         try {
-            if ($do === 'enable') {
+            if ($do === 'check') {
+                $this->check();
+            } elseif ($do === 'enable') {
                 $this->require('Scandiweb_Mcp::connector_settings');
                 $this->writer->save('scandiweb_mcp/endpoint/active', '1');
                 $this->cacheTypes->cleanType('config');
@@ -88,11 +96,20 @@ class Post extends Action implements HttpPostActionInterface
         return array_values($hosts);
     }
 
+    private function check(): void
+    {
+        if (!$this->config->isServerEnabled()) {
+            throw new LocalizedException(__('The connector is switched off. Switch it on first, then check the connection.'));
+        }
+        foreach (ConnectionCheck::messages($this->check->run(), $this->urls->getIssuer()) as $message) {
+            $message['ok'] ? $this->messageManager->addSuccessMessage($message['text']) : $this->messageManager->addErrorMessage($message['text']);
+        }
+    }
+
     private function require(string $resource): void
     {
         if (!$this->_authorization->isAllowed($resource)) {
             throw new LocalizedException(__('Your admin role is not allowed to do this.'));
         }
     }
-
 }

@@ -44,9 +44,9 @@ class ReleaseNotesTest extends TestCase
     {
         $notes = new ReleaseNotes();
         $list = $notes->since('2.4.3', ['report_dead_stock']);
-        $this->assertSame(['2.4.4'], array_column($list, 'version'));
-        $this->assertSame(['Customer data stays in the store', 'Products that do not sell'], array_column($list[0]['items'], 'title'));
-        $this->assertArrayNotHasKey('tools', $list[0]['items'][1]);
+        $this->assertSame(['2.4.8', '2.4.4'], array_column($list, 'version'));
+        $this->assertSame(['Customer data stays in the store', 'Products that do not sell'], array_column($list[1]['items'], 'title'));
+        $this->assertArrayNotHasKey('tools', $list[1]['items'][1]);
         $this->assertSame([['tool' => 'report_dead_stock', 'finds' => 'products in stock that do not sell']], $notes->checks(['report_dead_stock']));
     }
 
@@ -55,6 +55,6 @@ class ReleaseNotesTest extends TestCase
         $notes = new ReleaseNotes();
         $this->assertCount(3, $notes->since(null, $this->allTools()));
         $this->assertSame([], $notes->since(ModuleVersion::RELEASE, $this->allTools()));
-        $this->assertSame('2.4.3', array_column($notes->since('2.4.0', $this->allTools()), 'version')[3]);
+        $this->assertSame('2.4.3', array_column($notes->since('2.4.0', $this->allTools()), 'version')[4]);
     }
 }

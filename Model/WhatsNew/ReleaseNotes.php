@@ -15,6 +15,10 @@ namespace Scandiweb\Mcp\Model\WhatsNew;
 class ReleaseNotes
 {
     private const RELEASES = [
+        '2.4.8' => [
+            ['title' => 'Check the connection',
+                'text' => 'A button on the Connect AI page in the Magento admin tests whether a password page, firewall or redirect keeps AI apps out, and says what to ask the hosting for.', 'tools' => []],
+        ],
         '2.4.7' => [
             ['title' => 'Ask what is new',
                 'text' => 'The assistant can tell what the latest versions brought and suggest what is worth looking at in this store.',

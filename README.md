@@ -9,7 +9,7 @@ The AI works **as the admin who connected**, with that admin's role.
 - **Changes** are only proposed. A person approves them in Magento admin or in the chat, and then they are applied.
 - **Every call is logged.**
 
-- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.7
+- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.8
 - Requirements:
   - Magento Open Source / Adobe Commerce 2.4.4 or newer. Tested on 2.4.4-p13 and 2.4.5-p14 (Open Source, PHP 8.1), 2.4.7-p10 (B2B, PHP 8.2) and 2.4.9 (PHP 8.5).
   - PHP 8.1+.
@@ -78,6 +78,10 @@ AI apps sign in and call the store from their own servers, not from the admin's 
 - `/.well-known/` (sign-in discovery)
 - `/scandiweb_mcp/` (sign-in, token and client registration)
 - `/rest/V1/mcp` (the connector itself)
+
+**Connect AI → Check connection** in the admin tests these addresses and names what blocks them (password page, bot check, firewall, redirect, missing `Authorization` header). It runs from the store's own server, so a rule that blocks only outside visitors does not show there.
+
+A hosting password on a staging store blocks AI apps too, because they cannot type it: open the three paths above without it (ReadyMage: Portal → Access → Password Protection → Public paths).
 
 Concretely: no geo-redirect or store-switch redirect, no bot challenge or CAPTCHA, no caching, and the `Authorization` header passed through. Example on Adobe Commerce Cloud (Fastly): a custom VCL that redirects first visits to a country store must exclude these paths, e.g. `req.url.path !~ "(media|static|rest|graphql|admin|.well-known|scandiweb_mcp)"`.
 

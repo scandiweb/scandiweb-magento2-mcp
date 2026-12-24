@@ -90,6 +90,8 @@ When the AI proposes a change (a price, a category text, an order action), nothi
 
 | Problem | Fix |
 |---|---|
+| Not sure what blocks the connection | On the **Connect AI** page click **Check connection**. The store calls its own addresses like an AI app and names a password page, firewall, bot check or redirect in the way. It runs from the store's server, so a rule that blocks only outside visitors does not show |
+| Claude opens a page that asks for a hosting password, or cannot sign in on a staging store | The hosting protects the store with a password, and AI apps cannot type it. Ask the hosting to open `/scandiweb_mcp/`, `/.well-known/` and `/rest/V1/mcp` without it. On ReadyMage: Portal → the instance → Access → Password Protection → **Public paths** (Password Protection is on for every non-production instance). The Magento admin login still protects the connector |
 | Claude says "couldn't finish connecting" after you click Allow | A CDN or firewall rule (Fastly, Cloudflare, a geo-redirect to a country store) changes the AI app's own requests. Exclude `/.well-known/`, `/scandiweb_mcp/` and `/rest/V1/mcp` from redirects, bot challenges and caching. See the README, section *CDN, firewall and geo-redirects* |
 | Claude says it cannot reach the server | Open `https://your-store.com/.well-known/oauth-protected-resource` in a browser. It must show JSON. If it shows a 404 page, your web server serves `/.well-known/` as plain files: add the nginx rule from the README, section *Web server: `/.well-known`* |
 | "Your admin role is not allowed to use the AI connector" | Step 3: tick **Use the AI connector** |

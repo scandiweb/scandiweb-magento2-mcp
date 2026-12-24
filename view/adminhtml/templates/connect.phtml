@@ -48,7 +48,7 @@ $apps = [
 ?>
 <style>
     /* scandiweb brand: Dark #10132C, Blue #3F4AAF, Light Gray #DADCF1, Dark Gray #7E83A0, Green #6EF76E (dark only), Orange #FF5A31; 2px corners, no shadows */
-    .smcp { max-width: 1100px; color: #10132C; font-family: 'Inter', 'Open Sans', Arial, sans-serif; }
+    .smcp { color: #10132C; font-family: 'Inter', 'Open Sans', Arial, sans-serif; }
     .smcp h2, .smcp h3, .smcp-step, .smcp-hero strong { font-family: 'Golos Text', 'Inter', Arial, sans-serif; }
     .smcp-hero { display: flex; align-items: center; justify-content: space-between; gap: 2rem; flex-wrap: wrap; margin: 0 0 2.4rem; padding: 2.4rem 2.8rem; background: #10132C; border-radius: 2px; color: #fff; }
     .smcp-hero img { height: 22px; width: auto; display: block; margin-bottom: 1.4rem; }
@@ -59,16 +59,22 @@ $apps = [
     .smcp-pill { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; padding: 1rem 1.4rem; border-radius: 2px; font-size: 1.3rem; background: #DADCF1; color: #10132C; }
     .smcp-pill:before { content: '✓'; display: inline-flex; flex: none; width: 2rem; height: 2rem; align-items: center; justify-content: center; border-radius: 50%; background: #3F4AAF; color: #fff; font-weight: 700; font-size: 1.1rem; }
     .smcp-pill.bad:before { content: '!'; background: #FF5A31; }
+    .smcp-pill > span { flex: 1; min-width: 24rem; }
     .smcp-pill form { display: inline-flex; gap: .6rem; margin-left: auto; }
     .smcp .action-primary { background: #3F4AAF; border-color: #3F4AAF; border-radius: 2px; box-shadow: none; }
     .smcp .action-primary:hover { background: #10132C; border-color: #10132C; }
+    .smcp-check { display: flex; align-items: center; flex-wrap: wrap; gap: 1.2rem; }
+    .smcp-check > div { display: none; }
+    .smcp-check span { color: #7E83A0; }
     .smcp-step { display: flex; align-items: center; gap: 1rem; margin: 3rem 0 1.2rem; font-size: 1.9rem; font-weight: 700; }
     .smcp-step b { display: inline-flex; width: 3rem; height: 3rem; align-items: center; justify-content: center; border-radius: 2px; background: #3F4AAF; color: #fff; font-size: 1.5rem; }
     .smcp-copy { display: flex; gap: 1rem; align-items: stretch; }
     .smcp-copy code { flex: 1; padding: 1.1rem 1.4rem; background: #DADCF1; color: #10132C; border: 0; border-radius: 2px; word-break: break-all; font-size: 1.6rem; }
     .smcp-copy.small { margin-top: .8rem; }
     .smcp-copy.small code { font-size: 1.15rem; padding: .8rem 1rem; background: #fff; }
-    .smcp-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.6rem; }
+    .smcp-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6rem; }
+    @media (max-width: 1250px) { .smcp-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 700px) { .smcp-cards { grid-template-columns: 1fr; } }
     .smcp-card { background: #DADCF1; border-radius: 2px; padding: 1.8rem 2rem; }
     .smcp-card h3 { margin: 0 0 1.2rem; font-size: 1.7rem; font-weight: 700; color: #10132C; }
     .smcp-card ol { margin: 0; padding-left: 1.8rem; }
@@ -98,7 +104,7 @@ $apps = [
     </div>
     <div class="smcp-status">
         <?php foreach ($checks as $check): ?>
-            <span class="smcp-pill <?= $check['ok'] ? '' : 'bad' ?>"><?= $e($check['text']) ?>
+            <span class="smcp-pill <?= $check['ok'] ? '' : 'bad' ?>"><span><?= $e($check['text']) ?></span>
                 <?php if (in_array($check['fix'] ?? '', ['enable', 'bridge'], true) && $block->can('Scandiweb_Mcp::connector_settings')): ?>
                     <form method="post" action="<?= $escaper->escapeUrl($block->postUrl()) ?>">
                         <?= $block->getBlockHtml('formkey') ?><input type="hidden" name="do" value="<?= $escaper->escapeHtmlAttr($check['fix']) ?>">
@@ -114,6 +120,11 @@ $apps = [
             </span>
         <?php endforeach ?>
     </div>
+    <form method="post" class="smcp-check" action="<?= $escaper->escapeUrl($block->postUrl()) ?>">
+        <?= $block->getBlockHtml('formkey') ?><input type="hidden" name="do" value="check">
+        <button type="submit" class="action-primary"><?= $e(__('Check connection')) ?></button>
+        <span><?= $e(__('Tests whether a password page, firewall or redirect blocks AI apps. Takes a few seconds and changes nothing.')) ?></span>
+    </form>
 
     <div class="smcp-step"><b>1</b><?= $e(__('Copy your MCP address')) ?></div>
     <?= /* @noEscape */ $copy($url) ?>
@@ -154,6 +165,9 @@ $apps = [
     </div>
 </div>
 <script>
+    document.querySelector('.smcp-check').addEventListener('submit', function () {
+        var b = this.querySelector('button'); b.disabled = true; b.textContent = '<?= $escaper->escapeJs(__('Checking…')) ?>';
+    });
     // Copy first, then let the link open the app in a new tab (the click is still a user gesture for the clipboard).
     document.querySelectorAll('.smcp [data-copy-open]').forEach(function (a) {
         a.addEventListener('click', function () {
