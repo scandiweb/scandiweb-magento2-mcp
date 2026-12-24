@@ -146,6 +146,7 @@ Read tools (R) run immediately. Change tools (W) need scope `mcp:write` and *Let
 | `change_list` | R | my proposed changes and their status |
 | `request_capability` | R | records something users asked for that no tool can do |
 | `catalog_product_update` | W | propose: name, URL key (All Store Views; 301 from the old URL if the store setting is on), prices, special price and dates, enabled, descriptions, meta, plus configured extra attributes |
+| `catalog_product_rule_update` | W | propose a change to all products that match conditions, e.g. "prices in category 12 −10%, ending in .99"; the store finds the products and works out the prices; up to 500 per proposal, more in parts; one Revert per part |
 | `catalog_category_bulk_update` | W | propose category texts and meta for up to 200 category × store view rows; one approval, one Revert; HTML and Page Builder warnings |
 | `cms_page_update`, `cms_block_update` | W | propose CMS changes |
 | `config_update` | W | propose configuration changes, one per setting and scope |

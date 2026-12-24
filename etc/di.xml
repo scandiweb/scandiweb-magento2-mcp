@@ -68,6 +68,7 @@
                 <item name="sales_shipment_track_add" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderAction\Track</item>
                 <item name="sales_order_creditmemo_create" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderAction\Creditmemo</item>
                 <item name="catalog_product_bulk_update" xsi:type="object">Scandiweb\Mcp\Tool\Change\ProductBulkUpdate</item>
+                <item name="catalog_product_rule_update" xsi:type="object">Scandiweb\Mcp\Tool\Change\ProductRuleUpdate</item>
                 <item name="inventory_stock_get" xsi:type="object">Scandiweb\Mcp\Tool\Inventory\StockGet</item>
                 <item name="inventory_low_stock_report" xsi:type="object">Scandiweb\Mcp\Tool\Inventory\LowStock</item>
                 <item name="inventory_stock_update" xsi:type="object">Scandiweb\Mcp\Tool\Inventory\StockUpdate</item>

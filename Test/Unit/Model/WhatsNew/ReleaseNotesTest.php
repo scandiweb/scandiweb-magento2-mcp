@@ -55,6 +55,6 @@ class ReleaseNotesTest extends TestCase
         $notes = new ReleaseNotes();
         $this->assertCount(3, $notes->since(null, $this->allTools()));
         $this->assertSame([], $notes->since(ModuleVersion::RELEASE, $this->allTools()));
-        $this->assertSame('2.4.3', array_column($notes->since('2.4.0', $this->allTools()), 'version')[5]);
+        $this->assertSame('2.4.3', array_column($notes->since('2.4.0', $this->allTools()), 'version')[6]);
     }
 }

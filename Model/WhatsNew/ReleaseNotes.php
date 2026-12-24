@@ -15,6 +15,11 @@ namespace Scandiweb\Mcp\Model\WhatsNew;
 class ReleaseNotes
 {
     private const RELEASES = [
+        '2.4.10' => [
+            ['title' => 'Change many products by a rule',
+                'text' => 'Name the products and the rule, for example all prices in a category 10% lower and ending in .99. The store works out the new prices; you approve once and can undo once.',
+                'try' => 'Lower all prices in one category by 10%, ending in .99.', 'tools' => ['catalog_product_rule_update']],
+        ],
         '2.4.9' => [
             ['title' => 'Read the lists of the Magento admin',
                 'text' => 'The assistant can read the grids of the admin, also those of extensions that offer no other way in, with the permissions of your role.',
