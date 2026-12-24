@@ -74,7 +74,7 @@ class View extends AbstractChange implements HttpGetActionInterface, HttpPostAct
             $buttons = '<button name="action" value="approve" type="submit">Approve and apply</button><button name="action" value="reject" type="submit">Reject</button>';
         } elseif ($change['status'] === 'applied' && $this->changes->canRevert($change)) {
             $buttons = '<button name="action" value="revert" type="submit">'
-                . ($isAction ? 'Revert (' . $this->e($change['after_values']['undo'] ?? 'run the opposite action') . ')' : ($isBatch ? 'Revert (put every row back)' : 'Revert (put the old values back)')) . '</button>';
+                . ($isAction ? 'Revert (' . $this->e($change['after_values']['undo'] ?? 'run the opposite action') . ')' : ($isBatch ? 'Revert (put every row back)' : (($change['after_values']['method'] ?? '') === 'DELETE' ? 'Revert (create the record again)' : 'Revert (put the old values back)'))) . '</button>';
             if ($isBatch && $this->getRequest()->getParam('conflicts')) {
                 $buttons .= '<button name="action" value="revert_rest" type="submit">Revert the other rows, leave the changed ones as they are</button>';
             }
@@ -101,9 +101,10 @@ class View extends AbstractChange implements HttpGetActionInterface, HttpPostAct
             . ($isAction ? $this->actionBlock($change) : '')
             . ($isBatch ? $this->batchBlock($change, $uuid) : '')
             . ($isAction || $isBatch ? '' : ($change['target_type'] === 'api_call'
-                ? '<p><b>This is a REST API call.</b> It runs as the approving admin, with the route\'s own permission. There is no automatic undo.</p>'
+                ? '<p><b>This is a REST API call.</b> It runs as the approving admin, with the route\'s own permission. ' . $this->e($change['after_values']['undo'] ?? 'There is no automatic undo.') . '</p>'
                     . $this->apiBlock($change['after_values'])
                     . '<table><tr><th style="width:18%">Call</th><td><b>' . $this->e($change['after_values']['method'] ?? '') . ' ' . $this->e($change['after_values']['path'] ?? '') . '</b></td></tr>'
+                    . (!empty($change['before_values']['body']) ? '<tr><th>' . ($change['status'] === 'pending' ? 'Now' : 'Before') . '</th><td><div class="pre">' . $this->e($change['before_values']['body']) . '</div></td></tr>' : '')
                     . '<tr><th>Body</th><td><div class="pre">' . $this->e($change['after_values']['body'] ?? '') . '</div></td></tr>'
                     . (!empty($change['result']) ? '<tr><th>Result</th><td><div class="pre">' . $this->e($change['result']) . '</div></td></tr>' : '') . '</table>'
                 : '<table><tr><th style="width:18%">Field</th><th>' . ($change['status'] === 'pending' ? 'Now' : 'Before') . '</th><th>' . ($change['status'] === 'pending' ? 'After approval' : 'After') . '</th></tr>' . $diff . '</table>'))

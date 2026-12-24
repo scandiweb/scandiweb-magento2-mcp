@@ -10,24 +10,26 @@ declare(strict_types=1);
 namespace Scandiweb\Mcp\Model\Change\Target;
 
 use Magento\Framework\Exception\LocalizedException;
+use Scandiweb\Mcp\Model\Api\RecordState;
 use Scandiweb\Mcp\Model\Api\RouteCatalog;
 use Scandiweb\Mcp\Model\Api\RouteExecutor;
 use Scandiweb\Mcp\Model\Api\RoutePolicy;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
-use Scandiweb\Mcp\Model\Change\ActionTargetInterface;
+use Scandiweb\Mcp\Model\Change\RevertibleActionTargetInterface;
 
 /**
  * A proposed REST call. At approval the route, the store rules and the approver's ACL are checked again,
  * then the call runs in-process as the approving admin, in All Store Views: in the REST area the current store is
  * the default store view, where a repository save would copy every value into that store view.
  */
-class ApiCallTarget implements ActionTargetInterface
+class ApiCallTarget implements RevertibleActionTargetInterface
 {
     public function __construct(
         private readonly RouteCatalog $catalog,
         private readonly RoutePolicy $policy,
         private readonly RouteExecutor $executor,
-        private readonly CatalogScope $scope
+        private readonly CatalogScope $scope,
+        private readonly RecordState $records
     ) {
     }
 
@@ -43,7 +45,7 @@ class ApiCallTarget implements ActionTargetInterface
 
     public function getFields(): array
     {
-        return ['method' => 'text', 'path' => 'text', 'store' => 'text', 'body' => 'text', 'what_happens' => 'text', 'warnings' => 'text', 'undo' => 'text'];
+        return ['method' => 'text', 'path' => 'text', 'store' => 'text', 'body' => 'text', 'what_happens' => 'text', 'warnings' => 'text', 'undo' => 'text', 'can_revert' => 'bool'];
     }
 
     public function load(string $ref, ?int $storeId): array
@@ -75,13 +77,96 @@ class ApiCallTarget implements ActionTargetInterface
         if ($storeId > 0 && !isset($this->scope->storeViews()[$storeId])) {
             throw new LocalizedException(__('Store view %1 of this proposal no longer exists.', $storeId));
         }
-        $result = $this->scope->run(fn() => $this->executor->execute($match['route'], $match['path_params'], is_array($body) ? $body : []), $storeId);
+        $body = is_array($body) ? $body : [];
+        $path = (string)($payload['path'] ?? '');
+        $undo = !empty($payload['can_revert']);
+        $now = $undo ? $this->records->current($match['route'], $path, $body, $storeId) : null;
+        if ($undo && $now === null) {
+            throw new LocalizedException(__('The record could not be read again, so Revert would not work. Nothing was applied; propose the change again.'));
+        }
+        if ($undo && $match['route']['method'] === 'PUT' && ($changed = RecordState::changedFields($now, $this->before($payload)))) {
+            throw new LocalizedException(__('Changed by someone else since it was proposed: %1. Nothing was applied; propose the change again.', implode(', ', $changed)));
+        }
+        $full = $undo ? $this->records->full($match['route'], $path, $body, $storeId) : null;
+        $result = $this->run($match, $body, $storeId);
         if ($result === false) {
             // e.g. an email route when the store cannot send mail: Magento reports false instead of throwing
             throw new LocalizedException(__('Magento answered false: %1 %2 did not do its job (for an email: it was not sent). Marked as failed.',
                 $match['route']['method'], $payload['path'] ?? ''));
         }
-        return $result;
+        if (!$undo) {
+            return $result;
+        }
+        if ($full === null) {
+            return ['response' => $result, 'deleted' => $now];
+        }
+        $side = RecordState::sideEffects($body, $full, (array)$this->records->full($match['route'], $path, $body, $storeId));
+        return ['response' => $result, 'saved' => $this->records->current($match['route'], $path, $body, $storeId)] + ($side ? [
+            'also_changed' => $side,
+            'also_changed_note' => 'Magento changed these fields too, although they were not sent; their old values are listed. Tell the user. Revert puts them back.',
+        ] : []);
+    }
+
+    public function isRevertible(array $payload): bool
+    {
+        return !empty($payload['can_revert']);
+    }
+
+    public function getRevertAclResourcesFor(array $payload): array
+    {
+        return $this->requiredPermissionsFor($payload);
+    }
+
+    public function revertAction(array $payload, mixed $result = null): mixed
+    {
+        $match = $this->route($payload);
+        if ($reason = $this->policy->denialReason($match['route'])) {
+            throw new LocalizedException(__($reason));
+        }
+        $path = (string)$payload['path'];
+        $storeId = (int)($payload['store_id'] ?? 0);
+        if ($match['route']['method'] === 'DELETE') {
+            return $this->createAgain($match, $path, $storeId, (array)($result['deleted'] ?? []));
+        }
+        $body = (array)json_decode((string)$payload['body'], true);
+        $before = $this->before($payload);
+        $now = $this->records->current($match['route'], $path, $body, $storeId);
+        if ($now === null || !$before) {
+            throw new LocalizedException(__('The record can no longer be read at %1.', $path));
+        }
+        $changed = RecordState::changedFields($now, (array)($result['saved'] ?? []));
+        if ($changed && RecordState::changedFields($now, array_intersect_key($body, $now))) {
+            throw new LocalizedException(__('Changed by someone else after it was applied: %1. Nothing was reverted.', implode(', ', $changed)));
+        }
+        $side = (array)($result['also_changed'] ?? []);
+        $undo = RecordState::undoBody($body, $before, $side);
+        $send = $side ? RecordState::withOtherFields($undo, (array)$this->records->full($match['route'], $path, $body, $storeId)) : $undo;
+        $this->run($match, $send, $storeId);
+        $left = RecordState::changedFields(array_intersect_key($undo, $before), (array)$this->records->current($match['route'], $path, $undo, $storeId));
+        return $left ? ['note' => sprintf('Magento did not put these back exactly, check them: %s.', implode(', ', $left))] : [];
+    }
+
+    private function createAgain(array $match, string $path, int $storeId, array $record): array
+    {
+        $create = $record ? $this->records->recreate($match['route'], $path, $record) : null;
+        if ($create === null) {
+            throw new LocalizedException(__('The deleted record cannot be created again automatically.'));
+        }
+        $out = $this->run(['route' => $create['route'], 'path_params' => []], $create['body'], $storeId);
+        $idKeys = is_array($out) ? array_values(preg_grep('/(^|_)id$/', array_keys($out))) : [];
+        $id = is_array($out) ? ($out['id'] ?? $out[$idKeys[0] ?? ''] ?? null) : $out;
+        return ['note' => 'The record was created again' . (is_scalar($id) && $id !== true ? ' with the new id ' . $id : '')
+            . '. Links to the old id from other records are not restored.'];
+    }
+
+    private function run(array $match, array $body, int $storeId): mixed
+    {
+        return $this->scope->run(fn() => $this->executor->execute($match['route'], $match['path_params'], $body), $storeId);
+    }
+
+    private function before(array $payload): array
+    {
+        return (array)json_decode((string)($payload['_before']['body'] ?? ''), true);
     }
 
     /**
@@ -106,7 +191,7 @@ class ApiCallTarget implements ActionTargetInterface
         }
         $warnings = [];
         if ($method === 'DELETE') {
-            $warnings[] = 'Deletes what the path names. There is no automatic undo.';
+            $warnings[] = 'Deletes what the path names.';
         }
         if (in_array($method, ['PUT', 'POST'], true) && preg_match('#^/V1/(products|categories)/#', $path) && !str_contains($path, '/links') && !str_contains($path, '/media')) {
             $warnings[] = 'A product or category save through REST stores the values it is given in All Store Views; values not sent stay as they are.';

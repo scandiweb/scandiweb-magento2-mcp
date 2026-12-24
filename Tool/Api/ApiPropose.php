@@ -11,6 +11,7 @@ namespace Scandiweb\Mcp\Tool\Api;
 
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\OptionalToolInterface;
+use Scandiweb\Mcp\Model\Api\RecordState;
 use Scandiweb\Mcp\Model\Api\RouteCatalog;
 use Scandiweb\Mcp\Model\Change\Target\ApiCallTarget;
 use Scandiweb\Mcp\Model\Api\RouteExecutor;
@@ -20,6 +21,7 @@ use Magento\Store\Model\StoreManagerInterface;
 use Scandiweb\Mcp\Model\Change\ChangeService;
 use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\Token\McpTokenUserContext;
+use Scandiweb\Mcp\Model\Tool\PiiMasker;
 
 /**
  * Proposes a write REST call. Nothing runs until an admin approves it.
@@ -34,7 +36,9 @@ class ApiPropose implements OptionalToolInterface
         private readonly McpTokenUserContext $userContext,
         private readonly Config $config,
         private readonly CatalogScope $scope,
-        private readonly StoreManagerInterface $storeManager
+        private readonly StoreManagerInterface $storeManager,
+        private readonly RecordState $records,
+        private readonly PiiMasker $piiMasker
     ) {
     }
 
@@ -52,7 +56,8 @@ class ApiPropose implements OptionalToolInterface
     {
         return 'Proposes a POST/PUT/DELETE call to a Magento REST route (e.g. POST /V1/salesRules to create a cart price rule, '
             . 'POST /V1/coupons/generate). The body is the JSON the REST API expects, keyed by service parameter names (see api_routes_search). '
-            . 'Nothing runs until an admin approves it; API calls have no automatic undo. Prefer the dedicated tools (catalog_product_update, cms_*_update) when they fit.';
+            . 'Nothing runs until an admin approves it. When the record can be read back, a PUT shows the values before and after and can be reverted, '
+            . 'and a DELETE keeps a copy that Revert creates again for simple records; "undo" in the answer says what applies. A POST has no automatic undo. Prefer the dedicated tools (catalog_product_update, cms_*_update) when they fit.';
     }
 
     public function argumentsSchema(): array
@@ -103,7 +108,7 @@ class ApiPropose implements OptionalToolInterface
         }
         $route = $match['route'];
         if (isset($arguments['body']) && is_array($arguments['body'])) {
-            $arguments['body'] = ApiCallTarget::normaliseBody($arguments['body']);
+            $arguments['body'] = $this->executor->body($route, $match['path_params'], ApiCallTarget::normaliseBody($arguments['body']));
         }
         if ($reason = RoutePolicy::bodyDenialReason((array)($arguments['body'] ?? []))) {
             return ToolOutcome::fail($reason);
@@ -127,6 +132,29 @@ class ApiPropose implements OptionalToolInterface
             $storeCode = $this->scope->storeViews()[$storeId] ?? null;
         }
         $about = ApiCallTarget::describe($route, (string)$arguments['path'], (array)($arguments['body'] ?? []), $storeCode);
+        $body = (array)($arguments['body'] ?? []);
+        $before = $this->records->current($route, (string)$arguments['path'], $body, $storeId);
+        $canRevert = false;
+        if ($before !== null && $route['method'] === 'PUT') {
+            $changed = RecordState::changedFields($before, $body);
+            if (!$this->piiMasker->canSeePii()) {
+                // Otherwise "nothing would change" confirms a guessed email or name.
+                $changed = array_values(array_unique(array_merge($changed, RecordState::personalFields($before))));
+            }
+            if (!$changed) {
+                return ToolOutcome::fail('Nothing would change: the record already has these values.');
+            }
+            $about['what_happens'][] = 'Changes: ' . implode(', ', $changed) . '.';
+            if ($canRevert = $this->records->canUndoUpdate($storeId)) {
+                $about['undo'] = 'Revert puts the old values of these fields back, if nobody changed them in the meantime.';
+            }
+        } elseif ($before !== null && $this->records->recreate($route, (string)$arguments['path'], $before)) {
+            $canRevert = true;
+            $about['undo'] = 'Revert creates the record again from the kept copy, with a new id. Links to it from other records are not restored.';
+        }
+        if ($before === null && $route['method'] !== 'POST') {
+            $about['warnings'][] = 'The current values could not be read, so there is no before/after to compare. Check that the path names the right record.';
+        }
         $change = $this->changes->proposeAction(
             (array)$this->userContext->getIdentity(),
             $this->toolName(),
@@ -139,8 +167,9 @@ class ApiPropose implements OptionalToolInterface
                 'store' => $storeCode ?? 'All Store Views',
                 'store_id' => $storeId,
                 'body' => (string)json_encode($arguments['body'] ?? new \stdClass(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            ] + $about,
-            $arguments['reason'] ?? null
+            ] + $about + ['can_revert' => $canRevert],
+            $arguments['reason'] ?? null,
+            $before === null ? [] : ['body' => (string)json_encode($before, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]
         );
         $how = $this->config->isChatApprovalEnabled()
             ? 'Show the user the summary and body. If the user explicitly confirms, call change_apply with this change_id; or approve via review_url in Magento admin.'

@@ -9,7 +9,7 @@ The AI works **as the admin who connected**, with that admin's role.
 - **Changes** are only proposed. A person approves them in Magento admin or in the chat, and then they are applied.
 - **Every call is logged.**
 
-- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.6
+- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.7
 - Requirements:
   - Magento Open Source / Adobe Commerce 2.4.4 or newer. Tested on 2.4.4-p13 and 2.4.5-p14 (Open Source, PHP 8.1), 2.4.7-p10 (B2B, PHP 8.2) and 2.4.9 (PHP 8.5).
   - PHP 8.1+.
@@ -128,6 +128,7 @@ Read tools (R) run immediately. Change tools (W) need scope `mcp:write` and *Let
 | Tool | | What it does |
 |---|---|---|
 | `store_info` | R | websites, store views, currencies, Magento version |
+| `whats_new` | R | what the latest versions brought, only what works in this store and for this role, and checks that give useful suggestions |
 | `catalog_product_search` / `_get` / `_stats` | R | find products, details (prices with currency and price scope, stock, attributes), counts by status/type/visibility |
 | `catalog_category_tree` | R | category tree |
 | `catalog_category_get` | R | up to 50 categories with SEO texts, All Store Views and per store view (own value or "use default"), Page Builder flag and plain text |
@@ -175,7 +176,10 @@ Tool annotations (`readOnlyHint`, `destructiveHint`) are set. MCP clients use th
 - **REST bridge** (on by default for every route, `* *`; change it under *Advanced settings*):
   - Any REST route of any installed module, if the store allows it in *Allowed routes* (e.g. `GET *`, `POST /V1/salesRules`).
   - It runs as the approving admin, with the route's own ACL.
-  - Writes are proposals with **no automatic undo**: reverse them with another call.
+  - Writes are proposals. What can be undone depends on the call, and the proposal says it:
+    - **PUT:** when a GET route returns the same record, the proposal shows the values before and after. The store checks for later edits before applying and before Revert. If Magento resets fields that were not sent, they are listed and Revert puts them back too. In a single store view there is before/after but no Revert.
+    - **DELETE:** a copy is kept, and Revert creates simple records (tax rates, customer groups, CMS pages, cart rules) again with a new id. Products, categories, customers and orders cannot be restored.
+    - **POST:** no automatic undo; reverse it with another call.
   - Magento's own rules still apply. Example: `POST /V1/coupons` adds a coupon with your own code, but on a rule with auto generation the coupon needs `type: 1`, and the usage limits always come from the rule, not from the coupon body.
   - Integration and token, admin user, 2FA, customer-own, guest, bulk/async and event/webhook routes are always blocked.
 

@@ -112,6 +112,16 @@ class RouteCatalog
         return $out;
     }
 
+    /** What the service method returns, without the leading backslash ("" when it is not declared). */
+    public function returnType(array $route): string
+    {
+        try {
+            return ltrim((string)$this->methodsMap->getMethodReturnType($route['class'], $route['service_method']), '\\');
+        } catch (\Exception) {
+            return '';
+        }
+    }
+
     /**
      * JSON keys of a data interface (one level), so the AI does not guess them ("qty" vs "quantity").
      *

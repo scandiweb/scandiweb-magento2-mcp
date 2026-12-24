@@ -12,6 +12,7 @@ namespace Scandiweb\Mcp\Model\Api;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Webapi\ServiceInputProcessor;
 use Magento\Framework\Webapi\ServiceOutputProcessor;
+use Magento\Webapi\Controller\Rest\ParamsOverrider;
 
 /**
  * Runs a REST route in-process the way Magento's REST controller does (input → service method → output),
@@ -25,8 +26,20 @@ class RouteExecutor
         private readonly ObjectManagerInterface $objectManager,
         private readonly ServiceInputProcessor $inputProcessor,
         private readonly ServiceOutputProcessor $outputProcessor,
-        private readonly RouteCatalog $catalog
+        private readonly RouteCatalog $catalog,
+        private readonly ParamsOverrider $paramsOverrider
     ) {
+    }
+
+    /**
+     * Magento's REST controller writes the id from a PUT path into the body. Without it a body that leaves the id out
+     * would fail or create a second record.
+     */
+    public function body(array $route, array $pathParams, array $body): array
+    {
+        return $route['method'] === 'PUT'
+            ? $this->paramsOverrider->overrideRequestBodyIdWithPathParam($pathParams, $body, $route['class'], $route['service_method'])
+            : $body;
     }
 
     /**
@@ -41,12 +54,12 @@ class RouteExecutor
      */
     public function validate(array $route, array $pathParams, array $input): void
     {
-        $this->inputProcessor->process($route['class'], $route['service_method'], $pathParams + $input);
+        $this->inputProcessor->process($route['class'], $route['service_method'], $pathParams + $this->body($route, $pathParams, $input));
     }
 
     public function execute(array $route, array $pathParams, array $input): mixed
     {
-        $input = $pathParams + $input;
+        $input = $pathParams + $this->body($route, $pathParams, $input);
         foreach ($this->catalog->parameters($route) as $param) {
             if ($param['name'] === 'searchCriteria') {
                 $size = (int)($input['searchCriteria']['pageSize'] ?? $input['searchCriteria']['page_size'] ?? 20);

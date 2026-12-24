@@ -19,6 +19,19 @@ class PromptLibrary
     private const MAX_DAYS = 365;
 
     private const PROMPTS = [
+        'whats_new' => [
+            'title' => 'What\'s new and useful',
+            'description' => 'What the AI connector learned lately, and what is worth doing in this store now.',
+            'arguments' => [],
+            'requires' => ['whats_new'],
+            'optional' => [],
+            'text' => "Tell me what is new and useful for my store.\n"
+                . "1. Call whats_new.\n"
+                . "2. Run up to three of its checks_for_suggestions that fit this store best.\n"
+                . "3. List at most five new things in plain language, each with an example of what I can ask. No tool names.\n"
+                . "4. Then suggest at most three things worth doing now, with the real numbers from the checks. If a check found nothing, do not make up a problem.\n"
+                . 'If an update of the connector is available, say so in one line at the end.',
+        ],
         'daily_summary' => [
             'title' => 'Daily summary',
             'description' => 'Today vs yesterday and the last 7 days: sales, top products, orders needing attention, stock and store health.',

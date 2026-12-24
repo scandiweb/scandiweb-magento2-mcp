@@ -26,6 +26,7 @@
         <arguments>
             <argument name="toolList" xsi:type="array">
                 <item name="store_info" xsi:type="object">Scandiweb\Mcp\Tool\Store\StoreProfile</item>
+                <item name="whats_new" xsi:type="object">Scandiweb\Mcp\Tool\Store\WhatsNew</item>
                 <item name="catalog_product_search" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductSearch</item>
                 <item name="catalog_product_get" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\ProductGet</item>
                 <item name="catalog_category_tree" xsi:type="object">Scandiweb\Mcp\Tool\Catalog\CategoryTree</item>
@@ -265,6 +266,12 @@
     <type name="Scandiweb\Mcp\Model\StoreConfig\FieldResolver">
         <arguments>
             <argument name="structure" xsi:type="object">Scandiweb\Mcp\Model\StoreConfig\AdminStructure</argument>
+        </arguments>
+    </type>
+    <!-- Proxy: whats_new is itself in the ToolBox the executor holds. -->
+    <type name="Scandiweb\Mcp\Tool\Store\WhatsNew">
+        <arguments>
+            <argument name="executor" xsi:type="object">Scandiweb\Mcp\Model\Tool\ToolExecutor\Proxy</argument>
         </arguments>
     </type>
     <!-- Proxy: store_info is itself in the ToolBox, so the box must not be built while building store_info. -->

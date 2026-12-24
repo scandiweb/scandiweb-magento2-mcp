@@ -102,7 +102,7 @@ class ChangeService
     /**
      * An action proposal (e.g. a REST call). Nothing runs until approval.
      */
-    public function proposeAction(array $identity, string $tool, string $type, string $ref, string $label, array $payload, ?string $reason): array
+    public function proposeAction(array $identity, string $tool, string $type, string $ref, string $label, array $payload, ?string $reason, array $before = []): array
     {
         $this->assertScope($this->target($type), $this->adminScope->forAdmin((int)$identity['admin_user_id']), $ref, null, $payload);
         $uuid = $this->repository->insert([
@@ -113,7 +113,7 @@ class ChangeService
             'target_ref' => mb_substr($ref, 0, 255),
             'store_id' => null,
             'target_label' => mb_substr($label, 0, 255),
-            'before_values' => [],
+            'before_values' => $before,
             'after_values' => $payload,
             'reason' => $reason !== null ? mb_substr($reason, 0, 2000) : null,
             'expires_at' => $this->clock->now() + self::TTL,
@@ -281,7 +281,7 @@ class ChangeService
         $decision = ['decided_by' => $approverId, 'decided_via' => $via, 'decided_at' => gmdate('Y-m-d H:i:s', $this->clock->now())];
         try {
             if ($target instanceof ActionTargetInterface) {
-                $output = $target->execute($change['after_values']);
+                $output = $target->execute($this->withBefore($change));
                 $decision['result'] = mb_substr((string)json_encode($output, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 1000000);
             } elseif ($target instanceof BatchTargetInterface) {
                 $this->applyBatch($target, $change);
@@ -331,7 +331,7 @@ class ChangeService
         }
         if ($target instanceof ActionTargetInterface) {
             throw new LocalizedException(__($change['target_type'] === 'api_call'
-                ? 'API calls have no automatic undo. Reverse it with another call (for example DELETE of what was created).'
+                ? 'This API call has no automatic undo. Reverse it with another call (for example DELETE of what was created).'
                 : 'This action cannot be undone.'));
         }
         $this->assertAllowed($target, [], $change['target_ref']);
@@ -398,6 +398,12 @@ class ChangeService
             return $target->isRevertible($change['after_values']);
         }
         return $target !== null && !$target instanceof ActionTargetInterface;
+    }
+
+    /** An action that recorded the old values gets them as "_before". */
+    private function withBefore(array $change): array
+    {
+        return $change['after_values'] + ($change['before_values'] ? ['_before' => $change['before_values']] : []);
     }
 
     private function applyBatch(BatchTargetInterface $target, array $change): void
@@ -604,7 +610,7 @@ class ChangeService
         }
         try {
             $result = isset($change['result']) && $change['result'] !== null ? json_decode((string)$change['result'], true) : null;
-            $out = $target->revertAction($change['after_values'], $result);
+            $out = $target->revertAction($this->withBefore($change), $result);
         } catch (\Throwable $e) {
             $this->repository->transition($uuid, 'reverting', 'applied');
             throw new LocalizedException(__('Revert failed: %1', $this->failure($e)));
