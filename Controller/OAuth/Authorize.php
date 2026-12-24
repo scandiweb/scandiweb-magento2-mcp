@@ -17,17 +17,21 @@ use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\Controller\Result\RedirectFactory;
 use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Escaper;
+use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\OAuth\AuthorizeRequestValidator;
 use Scandiweb\Mcp\Model\OAuth\OAuthRejection;
 use Scandiweb\Mcp\Model\OAuth\PendingAuthorization;
 use Scandiweb\Mcp\Model\OAuth\Urls;
+use Scandiweb\Mcp\Model\RateLimiter;
 
 /**
  * Public entry point: validates the request, parks it, and sends the browser to the admin consent screen.
  */
 class Authorize implements HttpGetActionInterface
 {
+    private const STARTS_PER_MINUTE = 30;
+
     public function __construct(
         private readonly RequestInterface $request,
         private readonly AuthorizeRequestValidator $validator,
@@ -37,7 +41,9 @@ class Authorize implements HttpGetActionInterface
         private readonly RawFactory $rawFactory,
         private readonly Escaper $escaper,
         private readonly Config $config,
-        private readonly Urls $urls
+        private readonly Urls $urls,
+        private readonly RateLimiter $rateLimiter,
+        private readonly RemoteAddress $remoteAddress
     ) {
     }
 
@@ -45,6 +51,11 @@ class Authorize implements HttpGetActionInterface
     {
         if (!$this->config->isServerEnabled()) {
             return $this->errorPage('The AI connector is disabled on this store.', 404);
+        }
+        // Each start may make the store fetch the app's client metadata and is stored until it expires.
+        if ($wait = $this->rateLimiter->hit('oauth-start:' . $this->remoteAddress->getRemoteAddress(), self::STARTS_PER_MINUTE)) {
+            return $this->errorPage('Too many sign-in attempts from this address. Please try again in a minute.', 429)
+                ->setHeader('Retry-After', (string)$wait, true);
         }
         try {
             $validated = $this->validator->validate($this->request->getParams());

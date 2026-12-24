@@ -27,7 +27,8 @@ class RouteExecutor
         private readonly ServiceInputProcessor $inputProcessor,
         private readonly ServiceOutputProcessor $outputProcessor,
         private readonly RouteCatalog $catalog,
-        private readonly ParamsOverrider $paramsOverrider
+        private readonly ParamsOverrider $paramsOverrider,
+        private readonly GenericOutput $genericOutput
     ) {
     }
 
@@ -71,6 +72,6 @@ class RouteExecutor
         $args = $this->inputProcessor->process($route['class'], $route['service_method'], $input);
         $service = $this->objectManager->get($route['class']);
         $result = $service->{$route['service_method']}(...array_values($args));
-        return $this->outputProcessor->process($result, $route['class'], $route['service_method']);
+        return $this->genericOutput->fill($result, $this->outputProcessor->process($result, $route['class'], $route['service_method']));
     }
 }

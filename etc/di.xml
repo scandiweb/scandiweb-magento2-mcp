@@ -50,6 +50,11 @@
                 <item name="request_capability" xsi:type="object">Scandiweb\Mcp\Tool\Feedback\RequestCapability</item>
                 <item name="api_routes_search" xsi:type="object">Scandiweb\Mcp\Tool\Api\RoutesSearch</item>
                 <item name="api_get" xsi:type="object">Scandiweb\Mcp\Tool\Api\ApiGet</item>
+                <item name="admin_grid_list" xsi:type="object">Scandiweb\Mcp\Tool\Grid\GridList</item>
+                <item name="admin_grid_read" xsi:type="object">Scandiweb\Mcp\Tool\Grid\GridRead</item>
+                <item name="record_type_list" xsi:type="object">Scandiweb\Mcp\Tool\Record\RecordTypeList</item>
+                <item name="record_read" xsi:type="object">Scandiweb\Mcp\Tool\Record\RecordRead</item>
+                <item name="record_propose" xsi:type="object">Scandiweb\Mcp\Tool\Record\RecordPropose</item>
                 <item name="api_propose" xsi:type="object">Scandiweb\Mcp\Tool\Api\ApiPropose</item>
                 <item name="sales_orders_attention" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrdersAttention</item>
                 <item name="sales_order_investigate" xsi:type="object">Scandiweb\Mcp\Tool\Sales\OrderInvestigate</item>
@@ -167,6 +172,11 @@
                 <item name="health_reindex" xsi:type="string">Store-wide maintenance (cache, indexers, cron, logs) is not available to admins limited to some websites (role scopes), as in Magento admin.</item>
                 <item name="api_routes_search" xsi:type="string">The raw REST bridge cannot be limited to your websites, so it is not available to admins limited to some websites (role scopes).</item>
                 <item name="api_get" xsi:type="string">The raw REST bridge cannot be limited to your websites, so it is not available to admins limited to some websites (role scopes).</item>
+                <item name="admin_grid_list" xsi:type="string">Admin grids cannot be limited to your websites, so they are not available to admins limited to some websites (role scopes).</item>
+                <item name="admin_grid_read" xsi:type="string">Admin grids cannot be limited to your websites, so they are not available to admins limited to some websites (role scopes).</item>
+                <item name="record_type_list" xsi:type="string">Records of extensions cannot be limited to your websites, so they are not available to admins limited to some websites (role scopes).</item>
+                <item name="record_read" xsi:type="string">Records of extensions cannot be limited to your websites, so they are not available to admins limited to some websites (role scopes).</item>
+                <item name="record_propose" xsi:type="string">Records of extensions cannot be limited to your websites, so they are not available to admins limited to some websites (role scopes).</item>
                 <item name="api_propose" xsi:type="string">The raw REST bridge cannot be limited to your websites, so it is not available to admins limited to some websites (role scopes).</item>
                 <item name="hyva_cms_get" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
                 <item name="hyva_cms_update" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
@@ -204,6 +214,7 @@
                 <item name="cms_page" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsPageTarget</item>
                 <item name="cms_block" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\CmsBlockTarget</item>
                 <item name="api_call" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ApiCallTarget</item>
+                <item name="record" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\RecordTarget</item>
                 <item name="config" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\ConfigTarget</item>
                 <item name="sales_order_action" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\OrderActionTarget</item>
                 <item name="stock" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\StockTarget</item>

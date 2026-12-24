@@ -17,6 +17,7 @@ use Scandiweb\Mcp\Model\Acl\AdminScope;
 use Scandiweb\Mcp\Model\Acl\ChangeScope;
 use Scandiweb\Mcp\Model\Acl\RoleScope;
 use Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber;
+use Scandiweb\Mcp\Model\Privacy\UnknownFields;
 use Scandiweb\Mcp\Model\Catalog\SingleStoreView;
 use Scandiweb\Mcp\Model\Change\Target\CategoryRowTarget;
 use Scandiweb\Mcp\Model\Clock;
@@ -754,20 +755,20 @@ class ChangeService
 
     private function withoutPersonalData(array $change): array
     {
-        if (!str_starts_with((string)$change['target_type'], 'customer') && !in_array($change['target_type'], ['api_call', 'order_address'], true)) {
+        if (!str_starts_with((string)$change['target_type'], 'customer') && !in_array($change['target_type'], ['api_call', 'record', 'order_address'], true)) {
             return $change;
         }
         foreach (['before_values', 'after_values'] as $key) {
             $values = (array)$change[$key];
             // The REST body is stored as JSON text, where field names are not seen as keys.
             if (is_string($values['body'] ?? null) && is_array($body = json_decode($values['body'], true))) {
-                $values['body'] = (string)json_encode($this->scrubber->scrub($body), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                $values['body'] = (string)json_encode(UnknownFields::hide($this->scrubber->scrub($body), $key === 'before_values'), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             }
             $change[$key] = (array)$this->scrubber->scrub($values);
         }
         if (!empty($change['result'])) {
             $decoded = json_decode((string)$change['result'], true);
-            $change['result'] = (string)json_encode($this->scrubber->scrub($decoded), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $change['result'] = (string)json_encode(UnknownFields::hide($this->scrubber->scrub($decoded), in_array($change['target_type'], ['api_call', 'record'], true)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
         $change['target_label'] = (string)$this->scrubber->scrub((string)$change['target_label']);
         return $change;

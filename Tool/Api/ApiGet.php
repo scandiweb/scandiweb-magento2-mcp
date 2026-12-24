@@ -16,6 +16,7 @@ use Scandiweb\Mcp\Model\Api\RouteExecutor;
 use Scandiweb\Mcp\Model\Api\RoutePolicy;
 use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber;
+use Scandiweb\Mcp\Model\Privacy\UnknownFields;
 use Scandiweb\Mcp\Model\Tool\PiiMasker;
 
 class ApiGet implements OptionalToolInterface
@@ -96,7 +97,7 @@ class ApiGet implements OptionalToolInterface
         }
         $output = $this->executor->execute($match['route'], $match['path_params'], (array)($arguments['query'] ?? []));
         if (!$this->piiMasker->canSeePii()) {
-            $output = $this->scrubber->scrub($output);
+            $output = UnknownFields::hide($this->scrubber->scrub($output), !str_starts_with($match['route']['class'], 'Magento\\'));
         }
         $json = (string)json_encode($output, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (strlen($json) > self::MAX_OUTPUT) {
@@ -111,7 +112,7 @@ class ApiGet implements OptionalToolInterface
             'route' => 'GET ' . $match['route']['url'],
             'pii_redacted' => !$this->piiMasker->canSeePii(),
             'result' => $output,
-        ] + ($note ? ['note' => $note] : []));
+        ] + (str_contains($json, UnknownFields::HIDDEN) ? ['hidden_fields' => 'Texts in fields the connector does not know are held back in records about people.'] : []) + ($note ? ['note' => $note] : []));
     }
 
     /**

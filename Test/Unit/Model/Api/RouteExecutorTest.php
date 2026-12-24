@@ -13,6 +13,7 @@ use Magento\Framework\Webapi\ServiceInputProcessor;
 use Magento\Framework\Webapi\ServiceOutputProcessor;
 use Magento\Webapi\Controller\Rest\ParamsOverrider;
 use PHPUnit\Framework\TestCase;
+use Scandiweb\Mcp\Model\Api\GenericOutput;
 use Scandiweb\Mcp\Model\Api\RouteCatalog;
 use Scandiweb\Mcp\Model\Api\RouteExecutor;
 
@@ -29,7 +30,8 @@ class RouteExecutorTest extends TestCase
             $this->createMock(ServiceInputProcessor::class),
             $this->createMock(ServiceOutputProcessor::class),
             $this->createMock(RouteCatalog::class),
-            $overrider
+            $overrider,
+            $this->createMock(GenericOutput::class)
         );
         $route = ['class' => 'Pages', 'service_method' => 'save'];
         $this->assertSame('5', $executor->body($route + ['method' => 'PUT'], ['id' => '5'], ['page' => ['title' => 'New']])['page']['id']);

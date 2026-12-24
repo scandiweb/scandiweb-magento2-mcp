@@ -128,6 +128,17 @@ class Config
         return array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $raw) ?: [])));
     }
 
+    /**
+     * Records without an API the AI may propose changes to: "Vendor_Module/Record" per line, * allowed.
+     *
+     * @return string[]
+     */
+    public function getWritableRecords(): array
+    {
+        $raw = (string)$this->scopeConfig->getValue(self::PREFIX . 'api_bridge/writable_records');
+        return array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $raw) ?: [])));
+    }
+
     public function getAccessTokenTtl(): int
     {
         return max(60, (int)$this->scopeConfig->getValue(self::PREFIX . 'security/access_token_ttl'));

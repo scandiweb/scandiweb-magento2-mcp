@@ -77,6 +77,10 @@
                     <label>Allowed routes</label>
                     <comment>One rule per line: HTTP method (or *) and a pattern on the route URL, e.g. "GET *", "POST /V1/salesRules", "* /V1/coupons*". Empty = nothing. Integration, token, admin-user and customer-own routes are always blocked. The admin role still needs each route's own permission.</comment>
                 </field>
+                <field id="writable_records" translate="label comment" type="textarea" sortOrder="30" showInDefault="1">
+                    <label>Records the AI may propose changes to</label>
+                    <comment>For extensions without an API. One record type per line, e.g. "MageWorx_SeoRedirects/CustomRedirect"; ask the AI for the names. Empty = reading only. Every change still needs approval. The change goes through the extension's own save, which may check less than its admin form does.</comment>
+                </field>
             </group>
             <group id="telemetry" translate="label" sortOrder="18" showInDefault="1">
                 <label>Usage reporting to scandiweb</label>
@@ -133,6 +137,7 @@
                 <label>Call throttle</label>
                 <field id="active" translate="label" type="select" sortOrder="10" showInDefault="1">
                     <label>Throttle tool calls</label>
+                    <comment>Also limits sign-in attempts per IP address.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
                 <field id="calls_per_minute" translate="label" type="text" sortOrder="20" showInDefault="1">

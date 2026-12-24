@@ -15,6 +15,14 @@ namespace Scandiweb\Mcp\Model\WhatsNew;
 class ReleaseNotes
 {
     private const RELEASES = [
+        '2.4.9' => [
+            ['title' => 'Read the lists of the Magento admin',
+                'text' => 'The assistant can read the grids of the admin, also those of extensions that offer no other way in, with the permissions of your role.',
+                'try' => 'Which admin lists do my extensions have, and what is in them?', 'tools' => ['admin_grid_list', 'admin_grid_read']],
+            ['title' => 'Read and change records of extensions without an API',
+                'text' => 'The assistant can read records of many extensions that offer no API. It can also propose changes to them, once a person allows that kind of record in the settings; every change needs approval.',
+                'try' => 'Which records of my extensions can you read or change?', 'tools' => ['record_type_list', 'record_read', 'record_propose']],
+        ],
         '2.4.8' => [
             ['title' => 'Check the connection',
                 'text' => 'A button on the Connect AI page in the Magento admin tests whether a password page, firewall or redirect keeps AI apps out, and says what to ask the hosting for.', 'tools' => []],

@@ -9,7 +9,7 @@ The AI works **as the admin who connected**, with that admin's role.
 - **Changes** are only proposed. A person approves them in Magento admin or in the chat, and then they are applied.
 - **Every call is logged.**
 
-- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.8
+- Package: `scandiweb/module-mcp` (module `Scandiweb_Mcp`), version 2.4.9
 - Requirements:
   - Magento Open Source / Adobe Commerce 2.4.4 or newer. Tested on 2.4.4-p13 and 2.4.5-p14 (Open Source, PHP 8.1), 2.4.7-p10 (B2B, PHP 8.2) and 2.4.9 (PHP 8.5).
   - PHP 8.1+.
@@ -141,6 +141,8 @@ Read tools (R) run immediately. Change tools (W) need scope `mcp:write` and *Let
 | `cms_page_list` / `_get`, `cms_block_list` / `_get` | R | CMS content |
 | `config_get` | R | Stores → Configuration values by path or section; secrets never shown |
 | `api_routes_search`, `api_get` | R | REST bridge: find and call any allowed GET route |
+| `admin_grid_list`, `admin_grid_read` | R | admin grids of any module (UI component listings), also of extensions without an API: columns, filters, sorting, search. Part of the REST bridge switch; the allowed routes can limit them (`GET /V1/admin-grid/<grid name>`) |
+| `record_type_list`, `record_read`, `record_propose` | R / W | records of extensions that have a repository class but no REST route: find, read, and create, update or delete with approval. Changing is off for every record type until its name is added in Configuration → REST bridge → "Records the AI may propose changes to". Needs a full-access admin role, because a repository does not say which permission it needs. Updates and creates can be reverted, deletes cannot. Part of the REST bridge switch; the allowed routes can limit them (`GET /V1/admin-record/<record name>`) |
 | `change_list` | R | my proposed changes and their status |
 | `request_capability` | R | records something users asked for that no tool can do |
 | `catalog_product_update` | W | propose: name, URL key (All Store Views; 301 from the old URL if the store setting is on), prices, special price and dates, enabled, descriptions, meta, plus configured extra attributes |
@@ -220,7 +222,7 @@ Stores that still report to the first, temporary server move to the default one 
 | `security/dcr_enabled` | `1` | Self-registration (Microsoft Copilot) |
 | `security/access_token_ttl` | `3600` | Access token lifetime, seconds |
 | `security/refresh_token_ttl` | `2592000` | Refresh token lifetime, seconds (30 days) |
-| `throttle/active`, `throttle/calls_per_minute` | `1`, `60` | Tool calls per connection per minute |
+| `throttle/active`, `throttle/calls_per_minute` | `1`, `60` | Tool calls per connection per minute. `throttle/active` also limits the public sign-in addresses, per IP and minute: 30 sign-in starts, 60 failed token requests |
 | `audit/enabled`, `audit/keep_days` | `1`, `90` | Audit log and how long it is kept |
 | `telemetry/endpoint` | `https://ai-reports.scandiweb.com/ingest` | Collector URL for usage reporting; change it with `scandiweb:mcp:telemetry:setup` |
 | `telemetry/key` | empty | Store key; a store without one registers itself. Set by hand with `bin/magento config:set scandiweb_mcp/telemetry/key <key>` (stored encrypted) |

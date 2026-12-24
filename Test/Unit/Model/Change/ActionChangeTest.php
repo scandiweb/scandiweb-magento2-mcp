@@ -79,7 +79,7 @@ class ActionChangeTest extends TestCase
         $repo = new FakeRepo($this->createMock(ResourceConnection::class));
         $svc = $this->service($action, $repo);
         $c = $svc->proposeAction(['client_id' => 'c', 'admin_user_id' => 1], 'api_propose', 'api_call', 'GET /V1/x', 'x', ['method' => 'POST', 'path' => '/V1/x', 'body' => '{}'], null);
-        $this->assertSame(['id' => 5, 'email' => '[redacted]', 'note' => 'mail [email]'], $svc->approve($c['change_id'], 1, 'admin')['result']);
+        $this->assertSame(['id' => 5, 'email' => '[redacted]', 'note' => \Scandiweb\Mcp\Model\Privacy\UnknownFields::HIDDEN], $svc->approve($c['change_id'], 1, 'admin')['result']);
         $this->acl[] = 'Scandiweb_Mcp::pii';
         $this->assertSame('jane@shop.test', $this->service($action, $repo)->present($repo->get($c['change_id']))['result']['email']);
     }

@@ -25,21 +25,33 @@ class RateLimiter
     }
 
     /**
+     * @param int|null $limit per minute; the configured tool call limit when left out
      * @return int seconds to wait; 0 when the call may proceed
      */
-    public function hit(string $bucket): int
+    public function hit(string $bucket, ?int $limit = null): int
     {
-        if (!$this->config->isThrottleEnabled()) {
+        if ($wait = $this->wait($bucket, $limit)) {
+            return $wait;
+        }
+        if ($this->config->isThrottleEnabled()) {
+            $key = $this->key($bucket);
+            $this->cache->save((string)((int)$this->cache->load($key) + 1), $key, [], 120);
+        }
+        return 0;
+    }
+
+    /** Like hit(), without counting the call. */
+    public function wait(string $bucket, ?int $limit = null): int
+    {
+        if (!$this->config->isThrottleEnabled()
+            || (int)$this->cache->load($this->key($bucket)) < ($limit ?? $this->config->getThrottleCallsPerMinute())) {
             return 0;
         }
-        $now = $this->clock->now();
-        $window = intdiv($now, 60);
-        $key = 'scandiweb_mcp_rl_' . hash('sha256', $bucket) . '_' . $window;
-        $count = (int)$this->cache->load($key) + 1;
-        if ($count > $this->config->getThrottleCallsPerMinute()) {
-            return 60 - ($now % 60);
-        }
-        $this->cache->save((string)$count, $key, [], 120);
-        return 0;
+        return 60 - ($this->clock->now() % 60);
+    }
+
+    private function key(string $bucket): string
+    {
+        return 'scandiweb_mcp_rl_' . hash('sha256', $bucket) . '_' . intdiv($this->clock->now(), 60);
     }
 }

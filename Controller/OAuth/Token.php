@@ -15,15 +15,20 @@ use Magento\Framework\App\Request\InvalidRequestException;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
+use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\OAuth\AuthCodeService;
 use Scandiweb\Mcp\Model\OAuth\ClientBook;
 use Scandiweb\Mcp\Model\OAuth\Pkce;
+use Scandiweb\Mcp\Model\RateLimiter;
 use Scandiweb\Mcp\Model\Token\AdminUserChecker;
 use Scandiweb\Mcp\Model\Token\TokenService;
 
 class Token implements HttpPostActionInterface, CsrfAwareActionInterface
 {
+    /** Failures only: AI apps reach every store user from the same few addresses. */
+    private const FAILURES_PER_MINUTE = 60;
+
     public function __construct(
         private readonly RequestInterface $request,
         private readonly JsonFactory $jsonFactory,
@@ -32,7 +37,9 @@ class Token implements HttpPostActionInterface, CsrfAwareActionInterface
         private readonly TokenService $tokens,
         private readonly Pkce $pkce,
         private readonly AdminUserChecker $adminUserChecker,
-        private readonly Config $config
+        private readonly Config $config,
+        private readonly RateLimiter $rateLimiter,
+        private readonly RemoteAddress $remoteAddress
     ) {
     }
 
@@ -40,6 +47,10 @@ class Token implements HttpPostActionInterface, CsrfAwareActionInterface
     {
         if (!$this->config->isServerEnabled()) {
             return $this->error('invalid_request', 'The AI connector is disabled.', 404);
+        }
+        if ($wait = $this->rateLimiter->wait($this->bucket(), self::FAILURES_PER_MINUTE)) {
+            return $this->error('temporarily_unavailable', 'Too many failed requests; try again in a minute.', 429)
+                ->setHeader('Retry-After', (string)$wait, true);
         }
         [$basicId, $basicSecret] = $this->basicCredentials();
         $client = $this->clients->get($basicId ?? $this->param('client_id'));
@@ -116,8 +127,16 @@ class Token implements HttpPostActionInterface, CsrfAwareActionInterface
             ->setData($data);
     }
 
+    private function bucket(): string
+    {
+        return 'oauth-token:' . $this->remoteAddress->getRemoteAddress();
+    }
+
     private function error(string $error, string $description, int $status = 400): Json
     {
+        if (in_array($status, [400, 401], true)) {
+            $this->rateLimiter->hit($this->bucket(), self::FAILURES_PER_MINUTE);
+        }
         return $this->jsonFactory->create()
             ->setHttpResponseCode($status)
             ->setHeader('Cache-Control', 'no-store', true)
