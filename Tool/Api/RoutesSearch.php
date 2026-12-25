@@ -11,16 +11,21 @@ namespace Scandiweb\Mcp\Tool\Api;
 
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\OptionalToolInterface;
+use Scandiweb\Mcp\Api\RoleScopedToolInterface;
+use Scandiweb\Mcp\Model\Acl\AdminScope;
+use Scandiweb\Mcp\Model\Acl\ApiScope;
 use Scandiweb\Mcp\Model\Api\RouteCatalog;
 use Scandiweb\Mcp\Model\Api\RoutePolicy;
 use Scandiweb\Mcp\Model\Config;
 
-class RoutesSearch implements OptionalToolInterface
+class RoutesSearch implements OptionalToolInterface, RoleScopedToolInterface
 {
     public function __construct(
         private readonly RouteCatalog $catalog,
         private readonly RoutePolicy $policy,
-        private readonly Config $config
+        private readonly Config $config,
+        private readonly AdminScope $adminScope,
+        private readonly ApiScope $apiScope
     ) {
     }
 
@@ -80,6 +85,7 @@ class RoutesSearch implements OptionalToolInterface
         $query = mb_strtolower(trim((string)($arguments['query'] ?? '')));
         $onlyUsable = $arguments['only_usable'] ?? true;
         $limit = (int)($arguments['limit'] ?? 20);
+        $scope = $this->adminScope->current();
         $found = [];
         foreach ($this->catalog->all() as $route) {
             if (isset($arguments['method']) && $route['method'] !== $arguments['method']) {
@@ -88,7 +94,7 @@ class RoutesSearch implements OptionalToolInterface
             if ($query !== '' && !str_contains(mb_strtolower($route['url'] . ' ' . $route['class'] . ' ' . $route['service_method']), $query)) {
                 continue;
             }
-            $reason = $this->policy->denialReason($route);
+            $reason = $this->policy->denialReason($route) ?? $this->apiScope->denialReason($scope, $route);
             if ($onlyUsable && $reason !== null) {
                 continue;
             }
@@ -114,6 +120,7 @@ class RoutesSearch implements OptionalToolInterface
             }
             $items[] = $item;
         }
-        return ToolOutcome::ok(['total' => $total, 'shown' => count($items), 'routes' => $items]);
+        return ToolOutcome::ok(['total' => $total, 'shown' => count($items), 'routes' => $items]
+            + ($scope->isRestricted() ? ['websites' => 'Your admin role is limited to some websites: only calls on their data work, and the call itself checks that.'] : []));
     }
 }

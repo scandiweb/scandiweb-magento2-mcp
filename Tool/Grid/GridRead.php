@@ -14,6 +14,8 @@ use Magento\Framework\ObjectManagerInterface;
 use Psr\Log\LoggerInterface;
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\OptionalToolInterface;
+use Scandiweb\Mcp\Api\RoleScopedToolInterface;
+use Scandiweb\Mcp\Model\Acl\AdminScope;
 use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\Grid\AdminContext;
 use Scandiweb\Mcp\Model\Grid\CellFormatter;
@@ -23,7 +25,7 @@ use Scandiweb\Mcp\Model\Grid\GridReader;
 use Scandiweb\Mcp\Model\Privacy\CustomerDataGuard;
 use Scandiweb\Mcp\Model\Token\McpTokenUserContext;
 
-class GridRead implements OptionalToolInterface
+class GridRead implements OptionalToolInterface, RoleScopedToolInterface
 {
     private const MAX_OUTPUT = 60000;
 
@@ -33,7 +35,8 @@ class GridRead implements OptionalToolInterface
         private readonly CellFormatter $formatter,
         private readonly Config $config,
         private readonly McpTokenUserContext $userContext,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly AdminScope $adminScope
     ) {
     }
 
@@ -241,7 +244,7 @@ class GridRead implements OptionalToolInterface
             'filters' => $filters,
             'keyword_search' => $data['search'] && !$personal,
             'pii_redacted' => $personal !== [],
-        ];
+        ] + ($this->adminScope->current()->isRestricted() ? ['websites' => 'Only rows of the websites your admin role covers. Rows for all store views may be left out, as on the admin page.'] : []);
         $size = strlen((string)json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         return $size > self::MAX_OUTPUT
             ? ToolOutcome::fail(sprintf('The result is too large (%d bytes). Ask for fewer columns or a smaller page_size.', $size))

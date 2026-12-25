@@ -101,7 +101,7 @@ Concretely: no geo-redirect or store-switch redirect, no bot challenge or CAPTCH
 
    Each tool also needs the normal Magento permission for its area, e.g. *Catalog → Products* or *Sales → Orders → View*.
 
-   **Adobe Commerce role scopes:** roles limited to some websites work: they see and change only their own websites and store views. Tools that cannot be limited (store health, REST bridge, Hyvä CMS, Snowdog menus) are hidden for them with the reason.
+   **Adobe Commerce role scopes:** roles limited to some websites work: they see and change only their own websites and store views. The REST bridge and the admin grids work for them too: rows of other websites are left out, changes must stay in their websites, and data that does not say which website it belongs to is refused. Tools that cannot be limited (store health, extension records, Hyvä CMS, Snowdog menus) are hidden for them with the reason.
 3. **Register the AI client** (Scandiweb → Scandiweb AI Connector for Magento → Connect AI → **Connections and clients**):
    - Claude: redirect URI `https://claude.ai/api/mcp/auth_callback`
    - Claude Code: `http://localhost:<port>/callback`, used with `claude mcp add --transport http --client-id <id> --callback-port <port> …`

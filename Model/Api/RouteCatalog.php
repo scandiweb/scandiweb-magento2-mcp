@@ -122,6 +122,12 @@ class RouteCatalog
         }
     }
 
+    /** @return array<string, string> field => type of a data interface; empty for anything else */
+    public function fields(string $type): array
+    {
+        return $this->dataFields($type);
+    }
+
     /**
      * JSON keys of a data interface (one level), so the AI does not guess them ("qty" vs "quantity").
      *

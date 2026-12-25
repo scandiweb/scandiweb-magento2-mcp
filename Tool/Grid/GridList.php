@@ -12,19 +12,22 @@ namespace Scandiweb\Mcp\Tool\Grid;
 use Magento\Framework\ObjectManagerInterface;
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\OptionalToolInterface;
+use Scandiweb\Mcp\Api\RoleScopedToolInterface;
+use Scandiweb\Mcp\Model\Acl\AdminScope;
 use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\Grid\AdminContext;
 use Scandiweb\Mcp\Model\Grid\GridCatalog;
 use Scandiweb\Mcp\Model\Grid\GridPolicy;
 use Scandiweb\Mcp\Model\Token\McpTokenUserContext;
 
-class GridList implements OptionalToolInterface
+class GridList implements OptionalToolInterface, RoleScopedToolInterface
 {
     public function __construct(
         private readonly AdminContext $adminContext,
         private readonly GridPolicy $policy,
         private readonly Config $config,
-        private readonly McpTokenUserContext $userContext
+        private readonly McpTokenUserContext $userContext,
+        private readonly AdminScope $adminScope
     ) {
     }
 
@@ -101,6 +104,7 @@ class GridList implements OptionalToolInterface
                 + ($reason === null ? [] : ['why_not' => $reason]);
         }
         $shown = array_slice($found, 0, (int)($arguments['limit'] ?? 50));
-        return ToolOutcome::ok(['total' => count($found), 'shown' => count($shown), 'grids' => $shown]);
+        return ToolOutcome::ok(['total' => count($found), 'shown' => count($shown), 'grids' => $shown]
+            + ($this->adminScope->current()->isRestricted() ? ['websites' => 'Your admin role is limited to some websites: a grid whose rows do not say where they belong is refused when you read it.'] : []));
     }
 }

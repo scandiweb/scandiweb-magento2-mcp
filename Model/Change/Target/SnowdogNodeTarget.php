@@ -100,7 +100,6 @@ class SnowdogNodeTarget implements CheckingTargetInterface, ValidatingTargetInte
     {
         $node = $this->snowdog->node((int)$ref);
         $menuId = (int)$node->getMenuId();
-        $repository = $this->snowdog->nodeRepository();
         foreach ($values as $field => $value) {
             if ($field === 'parent_id') {
                 continue;
@@ -116,11 +115,11 @@ class SnowdogNodeTarget implements CheckingTargetInterface, ValidatingTargetInte
                 foreach ($this->snowdog->descendants($menuId, (int)$node->getId()) as $childId) {
                     $child = $this->snowdog->node($childId);
                     $child->setLevel((int)$child->getLevel() + $delta);
-                    $repository->save($child);
+                    $this->snowdog->saveNode($child);
                 }
             }
         }
-        $repository->save($node);
+        $this->snowdog->saveNode($node);
         $this->snowdog->cleanCache($menuId);
     }
 }

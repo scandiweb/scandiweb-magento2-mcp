@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Scandiweb\Mcp\Model\Content;
 
 use Magento\Framework\App\CacheInterface;
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Event\ManagerInterface as EventManager;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
@@ -20,8 +21,7 @@ use Scandiweb\Mcp\Model\Compat\Environment;
 /**
  * Snowdog menus (Snowdog_Menu: snowmenu_menu, snowmenu_node). Optional module: its classes are resolved at runtime
  * only after the module check, never as constructor types. Snowdog exposes no REST write endpoints; changes go
- * through its repositories. Built from the snowdog/module-menu source (Api/MenuRepositoryInterface, NodeRepositoryInterface);
- * not tested on a live store.
+ * through its repositories.
  */
 class SnowdogMenu
 {
@@ -35,7 +35,8 @@ class SnowdogMenu
         private readonly ObjectManagerInterface $objectManager,
         private readonly CacheInterface $cache,
         private readonly CacheContextFactory $cacheContextFactory,
-        private readonly EventManager $eventManager
+        private readonly EventManager $eventManager,
+        private readonly ResourceConnection $resource
     ) {
     }
 
@@ -104,6 +105,43 @@ class SnowdogMenu
         } catch (NoSuchEntityException) {
             throw new LocalizedException(__('No Snowdog menu node with id %1.', $id));
         }
+    }
+
+    /**
+     * Snowdog deletes an item's customer groups on every save and writes back only those it is given; loading an item
+     * does not load them. So they are always passed along.
+     *
+     * @param int[]|null $groups null = keep the current ones
+     */
+    public function saveNode(object $node, ?array $groups = null): object
+    {
+        $id = (int)$node->getId();
+        $node->setData('customer_groups', $groups ?? ($id ? $this->customerGroups([$id])[$id] ?? [] : []));
+        return $this->nodeRepository()->save($node);
+    }
+
+    /**
+     * @param int[] $nodeIds
+     * @return array<int, int[]> node id => customer group ids; items shown to everyone are left out
+     */
+    public function customerGroups(array $nodeIds): array
+    {
+        $connection = $this->resource->getConnection();
+        $table = $this->resource->getTableName('snowmenu_customer');
+        if (!$nodeIds || !$connection->isTableExists($table)) {
+            return [];
+        }
+        $out = [];
+        foreach ($connection->fetchAll($connection->select()->from($table)->where('node_id IN (?)', $nodeIds)->order(['node_id', 'group_id'])) as $row) {
+            $out[(int)$row['node_id']][] = (int)$row['group_id'];
+        }
+        return $out;
+    }
+
+    /** Snowdog's menu editor deletes an image file together with its item, so a copied item needs its own file. */
+    public function copyImage(object $source, object $copy): void
+    {
+        $this->get('Snowdog\Menu\Model\NodeTypeProvider')->getTypeModel((string)$source->getType())->processNodeClone($source, $copy);
     }
 
     /**
@@ -177,7 +215,8 @@ class SnowdogMenu
             'classes' => $node->getClasses(),
             'target' => (bool)$node->getTarget(),
             'is_active' => (bool)$node->getIsActive(),
-        ];
+            'hide_if_empty' => (bool)$node->getData('hide_if_empty'),
+        ] + ($node->getData('image') ? ['image' => (string)$node->getData('image')] : []);
     }
 
     private function get(string $class): object

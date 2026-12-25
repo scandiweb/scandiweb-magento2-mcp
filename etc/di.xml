@@ -139,6 +139,8 @@
                 <item name="snowdog_menu_get" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogMenuGet</item>
                 <item name="snowdog_menu_create" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogMenuCreate</item>
                 <item name="snowdog_menu_update" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogMenuUpdate</item>
+                <item name="snowdog_menu_items_update" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogMenuItemsUpdate</item>
+                <item name="snowdog_menu_copy" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogMenuCopy</item>
                 <item name="snowdog_menu_node_create" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogNodeCreate</item>
                 <item name="snowdog_menu_node_update" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogNodeUpdate</item>
                 <item name="snowdog_menu_node_delete" xsi:type="object">Scandiweb\Mcp\Tool\Content\SnowdogNodeDelete</item>
@@ -171,19 +173,16 @@
                 <item name="health_log_read" xsi:type="string">Store-wide maintenance (cache, indexers, cron, logs) is not available to admins limited to some websites (role scopes), as in Magento admin.</item>
                 <item name="health_cache_flush" xsi:type="string">Store-wide maintenance (cache, indexers, cron, logs) is not available to admins limited to some websites (role scopes), as in Magento admin.</item>
                 <item name="health_reindex" xsi:type="string">Store-wide maintenance (cache, indexers, cron, logs) is not available to admins limited to some websites (role scopes), as in Magento admin.</item>
-                <item name="api_routes_search" xsi:type="string">The raw REST bridge cannot be limited to your websites, so it is not available to admins limited to some websites (role scopes).</item>
-                <item name="api_get" xsi:type="string">The raw REST bridge cannot be limited to your websites, so it is not available to admins limited to some websites (role scopes).</item>
-                <item name="admin_grid_list" xsi:type="string">Admin grids cannot be limited to your websites, so they are not available to admins limited to some websites (role scopes).</item>
-                <item name="admin_grid_read" xsi:type="string">Admin grids cannot be limited to your websites, so they are not available to admins limited to some websites (role scopes).</item>
                 <item name="record_type_list" xsi:type="string">Records of extensions cannot be limited to your websites, so they are not available to admins limited to some websites (role scopes).</item>
                 <item name="record_read" xsi:type="string">Records of extensions cannot be limited to your websites, so they are not available to admins limited to some websites (role scopes).</item>
                 <item name="record_propose" xsi:type="string">Records of extensions cannot be limited to your websites, so they are not available to admins limited to some websites (role scopes).</item>
-                <item name="api_propose" xsi:type="string">The raw REST bridge cannot be limited to your websites, so it is not available to admins limited to some websites (role scopes).</item>
                 <item name="hyva_cms_get" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
                 <item name="hyva_cms_update" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
                 <item name="snowdog_menu_get" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
                 <item name="snowdog_menu_create" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
                 <item name="snowdog_menu_update" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
+                <item name="snowdog_menu_items_update" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
+                <item name="snowdog_menu_copy" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
                 <item name="snowdog_menu_node_create" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
                 <item name="snowdog_menu_node_update" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
                 <item name="snowdog_menu_node_delete" xsi:type="string">Not available to admins limited to some websites (role scopes): this module's content is not checked against role scopes yet.</item>
@@ -262,6 +261,7 @@
                 <item name="snowdog_menu" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\SnowdogMenuTarget</item>
                 <item name="snowdog_node" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\SnowdogNodeTarget</item>
                 <item name="snowdog_menu_action" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\SnowdogActionTarget</item>
+                <item name="snowdog_menu_tree" xsi:type="object">Scandiweb\Mcp\Model\Change\Target\SnowdogTreeTarget</item>
             </argument>
         </arguments>
     </type>

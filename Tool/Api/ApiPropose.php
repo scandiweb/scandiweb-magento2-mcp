@@ -11,6 +11,9 @@ namespace Scandiweb\Mcp\Tool\Api;
 
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\OptionalToolInterface;
+use Scandiweb\Mcp\Api\RoleScopedToolInterface;
+use Scandiweb\Mcp\Model\Acl\AdminScope;
+use Scandiweb\Mcp\Model\Acl\ApiScope;
 use Scandiweb\Mcp\Model\Api\RecordState;
 use Scandiweb\Mcp\Model\Api\RouteCatalog;
 use Scandiweb\Mcp\Model\Change\Target\ApiCallTarget;
@@ -26,7 +29,7 @@ use Scandiweb\Mcp\Model\Tool\PiiMasker;
 /**
  * Proposes a write REST call. Nothing runs until an admin approves it.
  */
-class ApiPropose implements OptionalToolInterface
+class ApiPropose implements OptionalToolInterface, RoleScopedToolInterface
 {
     public function __construct(
         private readonly RouteCatalog $catalog,
@@ -38,7 +41,9 @@ class ApiPropose implements OptionalToolInterface
         private readonly CatalogScope $scope,
         private readonly StoreManagerInterface $storeManager,
         private readonly RecordState $records,
-        private readonly PiiMasker $piiMasker
+        private readonly PiiMasker $piiMasker,
+        private readonly AdminScope $adminScope,
+        private readonly ApiScope $apiScope
     ) {
     }
 
@@ -118,19 +123,28 @@ class ApiPropose implements OptionalToolInterface
         } catch (\Magento\Framework\Exception\LocalizedException $e) {
             return ToolOutcome::fail('The request body is not valid for ' . $route['method'] . ' ' . $route['url'] . ': ' . $e->getMessage() . ' Nothing was proposed.');
         }
+        $scope = $this->adminScope->current();
+        if ($reason = $this->apiScope->denialReason($scope, $route)) {
+            return ToolOutcome::fail($reason);
+        }
         $storeId = 0;
         $storeCode = null;
         if (isset($arguments['store']) && $arguments['store'] !== '') {
-            $storeId = (int)(array_search((string)$arguments['store'], $this->scope->storeViews(), true) ?: 0);
+            $storeViews = array_filter($this->scope->storeViews(), static fn(int $id): bool => $scope->hasStore($id), ARRAY_FILTER_USE_KEY);
+            $storeId = (int)(array_search((string)$arguments['store'], $storeViews, true) ?: 0);
             if ($storeId === 0) {
-                return ToolOutcome::fail(sprintf('No store view with code "%s". Known: %s.', $arguments['store'], implode(', ', $this->scope->storeViews())));
+                return ToolOutcome::fail(sprintf('No store view with code "%s". Known: %s.', $arguments['store'], implode(', ', $storeViews)));
             }
         } elseif (ApiCallTarget::needsStoreView((string)$arguments['path'])) {
             $storeId = (int)$this->storeManager->getDefaultStoreView()?->getId();
+            if (!$scope->hasStore($storeId)) {
+                $storeId = $scope->storeIds()[0] ?? 0;
+            }
         }
         if ($storeId > 0) {
             $storeCode = $this->scope->storeViews()[$storeId] ?? null;
         }
+        $belongs = $this->apiScope->assertWrite($scope, $match, (string)$arguments['path'], (array)($arguments['body'] ?? []), $storeId);
         $about = ApiCallTarget::describe($route, (string)$arguments['path'], (array)($arguments['body'] ?? []), $storeCode);
         $body = (array)($arguments['body'] ?? []);
         $before = $this->records->current($route, (string)$arguments['path'], $body, $storeId);
@@ -167,7 +181,7 @@ class ApiPropose implements OptionalToolInterface
                 'store' => $storeCode ?? 'All Store Views',
                 'store_id' => $storeId,
                 'body' => (string)json_encode($arguments['body'] ?? new \stdClass(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            ] + $about + ['can_revert' => $canRevert],
+            ] + $about + ['can_revert' => $canRevert] + ($belongs ? ['belongs_to' => (string)json_encode($belongs)] : []),
             $arguments['reason'] ?? null,
             $before === null ? [] : ['body' => (string)json_encode($before, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]
         );

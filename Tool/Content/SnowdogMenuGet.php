@@ -34,7 +34,8 @@ class SnowdogMenuGet implements RequirementsAwareToolInterface
     public function aiGuidance(): string
     {
         return 'Without arguments: every Snowdog menu (id, identifier, title, enabled, store views). With menu_id or identifier: that menu '
-            . 'and its item tree (node ids, type, title, content, parent, position), for the snowdog_menu_* change tools.';
+            . 'and its item tree (node ids, type, title, content, parent, position, customer_groups when limited), for the snowdog_menu_* change tools. '
+            . 'To rebuild a menu or change many items at once use snowdog_menu_items_update; to start from a copy, snowdog_menu_copy.';
     }
 
     public function argumentsSchema(): array
@@ -72,14 +73,28 @@ class SnowdogMenuGet implements RequirementsAwareToolInterface
         }
         $menu = !empty($arguments['menu_id']) ? $this->snowdog->menu((int)$arguments['menu_id']) : $this->snowdog->menuByIdentifier((string)$arguments['identifier']);
         $byParent = [];
+        $nodes = [];
         foreach ($this->snowdog->nodes((int)$menu->getId()) as $node) {
             $byParent[(int)$node->getParentId()][] = $node;
+            $nodes[(int)$node->getId()] = $node;
         }
-        $build = function (int $parentId) use (&$build, $byParent): array {
+        $groups = $this->snowdog->customerGroups(array_keys($nodes));
+        $lost = $nodes;
+        $build = function (int $parentId) use (&$build, &$lost, $byParent, $groups): array {
             $children = $byParent[$parentId] ?? [];
             usort($children, fn($a, $b) => (int)$a->getPosition() <=> (int)$b->getPosition());
-            return array_map(fn($n) => SnowdogMenu::nodeArray($n) + ['children' => $build((int)$n->getId())], $children);
+            $out = [];
+            foreach ($children as $n) {
+                $id = (int)$n->getId();
+                unset($lost[$id]);
+                $out[] = SnowdogMenu::nodeArray($n) + (isset($groups[$id]) ? ['customer_groups' => $groups[$id]] : []) + ['children' => $build($id)];
+            }
+            return $out;
         };
-        return ToolOutcome::ok(SnowdogMenu::menuArray($menu, $this->snowdog->stores($menu)) + ['nodes' => $build(0)]);
+        $result = SnowdogMenu::menuArray($menu, $this->snowdog->stores($menu)) + ['nodes' => $build(0)];
+        if ($lost) {
+            $result['items_without_parent'] = ['note' => 'Their parent item no longer exists, so the shop does not show them.', 'nodes' => array_values(array_map([SnowdogMenu::class, 'nodeArray'], $lost))];
+        }
+        return ToolOutcome::ok($result);
     }
 }

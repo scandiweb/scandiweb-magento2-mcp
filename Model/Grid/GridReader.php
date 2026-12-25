@@ -14,6 +14,7 @@ use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Locale\ResolverInterface as LocaleResolver;
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
+use Magento\Framework\View\Element\UiComponent\DataProvider\DataProvider;
 use Magento\Framework\View\Element\UiComponent\DataSourceInterface;
 use Magento\Framework\View\Element\UiComponentFactory;
 use Magento\Framework\View\Element\UiComponentInterface;
@@ -21,6 +22,7 @@ use Magento\Ui\Component\Filters\Type\AbstractFilter;
 use Magento\Ui\Component\Filters\Type\Search;
 use Magento\Ui\Component\Listing\Columns\Column;
 use Magento\Ui\Component\MassAction\Columns\Column as MassActionColumn;
+use Magento\Ui\DataProvider\AbstractDataProvider;
 
 /**
  * Builds one grid as Magento's own grid request does (mui/index/render) and returns its rows and columns as plain data.
@@ -35,7 +37,8 @@ class GridReader
         private readonly AuthorizationInterface $authorization,
         private readonly HttpRequest $request,
         private readonly LocaleResolver $locale,
-        private readonly TimezoneInterface $timezone
+        private readonly TimezoneInterface $timezone,
+        private readonly GridScope $scope
     ) {
     }
 
@@ -46,6 +49,7 @@ class GridReader
      */
     public function read(string $name, callable $check): array
     {
+        $this->scope->open($name);
         $component = $this->factory->create($name);
         $context = $component->getContext();
         $acl = $context->getDataProvider()->getConfigData()['aclResource'] ?? null;
@@ -54,10 +58,23 @@ class GridReader
         }
         $grid = ['columns' => [], 'filters' => [], 'search' => false];
         $this->describe($component, $grid);
+        foreach (['columns', 'filters'] as $part) {
+            foreach ($grid[$part] as $column => $info) {
+                $grid[$part][$column]['options'] = $this->scope->options((string)$column, $info['options']);
+            }
+        }
         $this->request->setParams($this->localDates($check($grid), $grid['filters']));
 
+        $provider = $context->getDataProvider();
+        if ($this->scope->isRestricted() && $provider instanceof DataProvider) {
+            ScopedReporting::wrap($provider, $this->scope);
+        }
         $this->prepare($component);
+        if ($this->scope->isRestricted() && $provider instanceof AbstractDataProvider) {
+            $this->scope->limit($provider->getCollection());
+        }
         $source = array_values($context->getDataSourceData($component))[0]['config']['data'] ?? [];
+        $this->scope->assertLimited();
         $rows = [];
         foreach ((array)($source['items'] ?? []) as $item) {
             $row = [];

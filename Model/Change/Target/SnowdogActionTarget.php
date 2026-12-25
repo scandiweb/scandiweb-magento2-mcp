@@ -15,11 +15,12 @@ use Scandiweb\Mcp\Model\Change\PreparingTargetInterface;
 use Scandiweb\Mcp\Model\Change\RevertibleActionTargetInterface;
 use Scandiweb\Mcp\Model\Content\SnowdogMenu;
 use Scandiweb\Mcp\Model\Content\SnowdogNodeContent;
+use Scandiweb\Mcp\Model\Content\SnowdogTree;
 
 /**
  * Snowdog menu actions with a clean opposite: create a menu (Revert deletes it while unchanged and empty), create a
  * node (Revert deletes it while unchanged and childless), delete a node without children (Revert creates it again
- * with the same fields, under a new id). Deleting whole menus or subtrees is not offered.
+ * exactly as it was). Whole item trees: SnowdogTreeTarget. Deleting whole menus is not offered.
  */
 class SnowdogActionTarget implements PreparingTargetInterface, RevertibleActionTargetInterface
 {
@@ -29,7 +30,8 @@ class SnowdogActionTarget implements PreparingTargetInterface, RevertibleActionT
     public function __construct(
         private readonly SnowdogMenu $snowdog,
         private readonly CatalogScope $scope,
-        private readonly SnowdogNodeContent $content
+        private readonly SnowdogNodeContent $content,
+        private readonly SnowdogTree $tree
     ) {
     }
 
@@ -163,12 +165,13 @@ class SnowdogActionTarget implements PreparingTargetInterface, RevertibleActionT
         if ($this->snowdog->descendants((int)$node->getMenuId(), (int)$node->getId())) {
             throw new LocalizedException(__('Node #%1 has children; delete or move them first (only single items can be deleted).', $node->getId()));
         }
-        $params = ['node_id' => (int)$node->getId(), 'menu_id' => (int)$node->getMenuId(), 'node' => $this->nodeData($node)];
+        $params = ['node_id' => (int)$node->getId(), 'menu_id' => (int)$node->getMenuId(), 'node' => $this->nodeData($node),
+            'row' => $this->tree->rows((int)$node->getMenuId())[(int)$node->getId()] ?? null];
         return $this->prepared('node_delete', $params, [
             sprintf('Deletes item "%s" (#%d, %s) from menu #%d.', $node->getTitle(), $node->getId(), $node->getType(), $node->getMenuId()),
             'To only hide it, set is_active false with snowdog_menu_node_update instead.',
-            'Revert creates the item again with the same fields and place (it gets a new id).',
-        ], sprintf('Delete menu item #%d', $node->getId()), (string)$node->getId(), 'creates the item again with the same fields');
+            'Revert puts the item back exactly as it was.',
+        ], sprintf('Delete menu item #%d', $node->getId()), (string)$node->getId(), 'puts the item back as it was');
     }
 
     private function prepared(string $action, array $params, array $lines, string $label, string $ref, string $undo): array
@@ -252,6 +255,11 @@ class SnowdogActionTarget implements PreparingTargetInterface, RevertibleActionT
                 if (!empty($data['parent_id'])) {
                     $this->snowdog->node((int)$data['parent_id']);
                 }
+                if (!empty($p['row'])) {
+                    $this->tree->restore((int)$p['menu_id'], [(int)$p['node_id'] => $p['row']]);
+                    return ['note' => sprintf('Item "%s" is back as #%d.', $data['title'], $p['node_id'])];
+                }
+                // Proposed before 2.4.11, without the full row.
                 $id = $this->createNode((int)$p['menu_id'], $data);
                 return ['note' => sprintf('Item "%s" created again as #%d.', $data['title'], $id)];
         }

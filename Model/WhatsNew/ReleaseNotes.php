@@ -15,6 +15,13 @@ namespace Scandiweb\Mcp\Model\WhatsNew;
 class ReleaseNotes
 {
     private const RELEASES = [
+        '2.4.11' => [
+            ['title' => 'Edit a whole menu at once',
+                'text' => 'Items of a Snowdog menu can be added, renamed, moved, reordered and removed in one proposal, and a menu can be copied, for example for a season. You approve once and can undo once.',
+                'try' => 'Copy the main menu and prepare a winter version of it.', 'tools' => ['snowdog_menu_items_update', 'snowdog_menu_copy']],
+            ['title' => 'More for admins limited to some websites',
+                'text' => 'Admins whose role covers only some websites can now read admin lists and the data of extensions too, and propose changes to it, always within their own websites.', 'tools' => ['admin_grid_read', 'api_get']],
+        ],
         '2.4.10' => [
             ['title' => 'Change many products by a rule',
                 'text' => 'Name the products and the rule, for example all prices in a category 10% lower and ending in .99. The store works out the new prices; you approve once and can undo once.',

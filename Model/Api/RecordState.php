@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Scandiweb\Mcp\Model\Api;
 
 use Magento\Framework\Api\SimpleDataObjectConverter;
+use Magento\Framework\Exception\NoSuchEntityException;
 use Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 
@@ -65,6 +66,23 @@ class RecordState
             ? $this->readRoute(rtrim($path, '/') . '/' . rawurlencode((string)$body[$key]['id']), $type) : null);
         $record = $get ? $this->read($get, $storeId) : null;
         return $record === null ? null : [$key => $record];
+    }
+
+    /** The record a DELETE names is not there any more (as opposed to: may not be read). */
+    public function isGone(string $path): bool
+    {
+        $get = $this->catalog->match('GET', $path);
+        if ($get === null || $this->policy->denialReason($get['route']) !== null) {
+            return false;
+        }
+        try {
+            $this->scope->run(fn() => $this->executor->execute($get['route'], $get['path_params'], []), 0);
+        } catch (NoSuchEntityException) {
+            return true;
+        } catch (\Exception) {
+            return false;
+        }
+        return false;
     }
 
     /** In a store view a catalog read returns inherited values; writing those back would turn them into overrides. */

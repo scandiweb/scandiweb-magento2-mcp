@@ -93,7 +93,7 @@ class OptionalModuleToolsTest extends TestCase
         $om = $this->createMock(ObjectManagerInterface::class);
         $om->expects($this->never())->method('get');
         $snowdog = new SnowdogMenu($this->modules(false), $om, $this->createMock(CacheInterface::class),
-            $this->createMock(CacheContextFactory::class), $this->createMock(ManagerInterface::class));
+            $this->createMock(CacheContextFactory::class), $this->createMock(ManagerInterface::class), $this->createMock(\Magento\Framework\App\ResourceConnection::class));
         $this->assertSame('Not supported in this store: needs Snowdog Menu (Snowdog_Menu).',
             $this->modules(false)->unmetReason((new SnowdogMenuGet($snowdog))->requirements()));
         $this->assertFalse($snowdog->isAvailable());

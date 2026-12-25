@@ -60,7 +60,8 @@ abstract class AbstractActionProposeTool implements ConnectorToolInterface
             $prepared['ref'],
             $prepared['label'],
             $prepared['payload'],
-            $arguments['reason'] ?? null
+            $arguments['reason'] ?? null,
+            $prepared['before'] ?? []
         );
         $revertible = $target instanceof RevertibleActionTargetInterface && $target->isRevertible($prepared['payload']);
         $result = [

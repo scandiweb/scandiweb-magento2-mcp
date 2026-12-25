@@ -10,26 +10,30 @@ declare(strict_types=1);
 namespace Scandiweb\Mcp\Model\Change\Target;
 
 use Magento\Framework\Exception\LocalizedException;
+use Scandiweb\Mcp\Model\Acl\ApiScope;
+use Scandiweb\Mcp\Model\Acl\RoleScope;
 use Scandiweb\Mcp\Model\Api\RecordState;
 use Scandiweb\Mcp\Model\Api\RouteCatalog;
 use Scandiweb\Mcp\Model\Api\RouteExecutor;
 use Scandiweb\Mcp\Model\Api\RoutePolicy;
 use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Change\RevertibleActionTargetInterface;
+use Scandiweb\Mcp\Model\Change\RoleScopedTargetInterface;
 
 /**
  * A proposed REST call. At approval the route, the store rules and the approver's ACL are checked again,
  * then the call runs in-process as the approving admin, in All Store Views: in the REST area the current store is
  * the default store view, where a repository save would copy every value into that store view.
  */
-class ApiCallTarget implements RevertibleActionTargetInterface
+class ApiCallTarget implements RevertibleActionTargetInterface, RoleScopedTargetInterface
 {
     public function __construct(
         private readonly RouteCatalog $catalog,
         private readonly RoutePolicy $policy,
         private readonly RouteExecutor $executor,
         private readonly CatalogScope $scope,
-        private readonly RecordState $records
+        private readonly RecordState $records,
+        private readonly ApiScope $apiScope
     ) {
     }
 
@@ -45,7 +49,7 @@ class ApiCallTarget implements RevertibleActionTargetInterface
 
     public function getFields(): array
     {
-        return ['method' => 'text', 'path' => 'text', 'store' => 'text', 'body' => 'text', 'what_happens' => 'text', 'warnings' => 'text', 'undo' => 'text', 'can_revert' => 'bool'];
+        return ['method' => 'text', 'path' => 'text', 'store' => 'text', 'body' => 'text', 'what_happens' => 'text', 'warnings' => 'text', 'undo' => 'text', 'can_revert' => 'bool', 'belongs_to' => 'text'];
     }
 
     public function load(string $ref, ?int $storeId): array
@@ -61,6 +65,17 @@ class ApiCallTarget implements RevertibleActionTargetInterface
     public function requiredPermissionsFor(array $payload): array
     {
         return array_values(array_diff($this->route($payload)['route']['resources'], ['anonymous']));
+    }
+
+    public function assertInScope(RoleScope $scope, string $ref, ?int $storeId, array $values): void
+    {
+        $match = $this->route($values);
+        $path = (string)$values['path'];
+        if ($match['route']['method'] === 'DELETE' && !empty($values['belongs_to']) && $this->records->isGone($path)) {
+            $this->apiScope->assertBelonged($scope, (array)json_decode((string)$values['belongs_to'], true));
+            return;
+        }
+        $this->apiScope->assertWrite($scope, $match, $path, (array)json_decode((string)($values['body'] ?? ''), true), (int)($values['store_id'] ?? 0));
     }
 
     public function execute(array $payload): mixed

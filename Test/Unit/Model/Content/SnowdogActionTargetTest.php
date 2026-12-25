@@ -16,6 +16,7 @@ use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Change\Target\SnowdogActionTarget;
 use Scandiweb\Mcp\Model\Content\SnowdogMenu;
 use Scandiweb\Mcp\Model\Content\SnowdogNodeContent;
+use Scandiweb\Mcp\Model\Content\SnowdogTree;
 
 class FakeNodeRepository
 {
@@ -48,6 +49,7 @@ class SnowdogActionTargetTest extends TestCase
     /** @var array<int, DataObject> */
     private array $nodes = [];
     private FakeNodeRepository $repo;
+    private array $restored = [];
 
     private function target(): SnowdogActionTarget
     {
@@ -62,12 +64,18 @@ class SnowdogActionTargetTest extends TestCase
         $s->method('descendants')->willReturnCallback(fn($menu, $id) => array_keys(array_filter($this->nodes, fn($n) => (int)$n->getParentId() === $id)));
         $s->method('nodeRepository')->willReturnCallback(fn() => $this->repo);
         $s->method('newNode')->willReturnCallback(fn() => new DataObject());
+        $s->method('saveNode')->willReturnCallback(fn($node) => $this->repo->save($node));
+        $tree = $this->createMock(SnowdogTree::class);
+        $tree->method('rows')->willReturnCallback(fn() => array_map(static fn($n) => $n->getData() + ['customer_groups' => [1]], $this->nodes));
+        $tree->method('restore')->willReturnCallback(function (int $menuId, array $rows): void {
+            $this->restored = $rows;
+        });
         $content = $this->createMock(SnowdogNodeContent::class);
         $content->method('normalise')->willReturnCallback(fn($type, $value) => $type !== 'cms_page' ? $value : match ((string)$value) {
             '5', 'about-us' => 'about-us',
             default => throw new LocalizedException(__('No CMS page with id or identifier %1.', $value)),
         });
-        return new SnowdogActionTarget($s, $this->createMock(CatalogScope::class), $content);
+        return new SnowdogActionTarget($s, $this->createMock(CatalogScope::class), $content, $tree);
     }
 
     private function node(int $id, ?int $parent, int $level, int $position): DataObject
@@ -110,7 +118,7 @@ class SnowdogActionTargetTest extends TestCase
         $this->target()->prepare(['action' => 'node_create', 'menu_id' => 1, 'type' => 'custom_url', 'title' => 'X', 'parent_id' => 99]);
     }
 
-    public function testDeleteOnlyLeavesAndRevertRecreates(): void
+    public function testDeleteOnlyLeavesAndRevertPutsBack(): void
     {
         $this->node(1, null, 0, 0);
         $this->node(2, 1, 1, 3);
@@ -126,6 +134,10 @@ class SnowdogActionTargetTest extends TestCase
         $t->execute($payload);
         $this->assertSame([2], $this->repo->deleted);
         unset($this->nodes[2]);
+        $this->assertStringContainsString('is back as #2', $t->revertAction($payload, ['deleted_node_id' => 2])['note']);
+        $this->assertSame([[1], 'N2'], [$this->restored[2]['customer_groups'], $this->restored[2]['title']]);
+        // Proposed by an older version, without the full row.
+        unset($payload['params']['row']);
         $note = $t->revertAction($payload, ['deleted_node_id' => 2])['note'];
         $this->assertStringContainsString('created again', $note);
         $again = $this->repo->saved[0];

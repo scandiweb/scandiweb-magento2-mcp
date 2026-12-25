@@ -11,15 +11,19 @@ namespace Scandiweb\Mcp\Tool\Api;
 
 use Scandiweb\Mcp\Api\Data\ToolOutcome;
 use Scandiweb\Mcp\Api\OptionalToolInterface;
+use Scandiweb\Mcp\Api\RoleScopedToolInterface;
+use Scandiweb\Mcp\Model\Acl\AdminScope;
+use Scandiweb\Mcp\Model\Acl\ApiScope;
 use Scandiweb\Mcp\Model\Api\RouteCatalog;
 use Scandiweb\Mcp\Model\Api\RouteExecutor;
 use Scandiweb\Mcp\Model\Api\RoutePolicy;
+use Scandiweb\Mcp\Model\Catalog\CatalogScope;
 use Scandiweb\Mcp\Model\Config;
 use Scandiweb\Mcp\Model\Audit\SensitiveDataScrubber;
 use Scandiweb\Mcp\Model\Privacy\UnknownFields;
 use Scandiweb\Mcp\Model\Tool\PiiMasker;
 
-class ApiGet implements OptionalToolInterface
+class ApiGet implements OptionalToolInterface, RoleScopedToolInterface
 {
     private const MAX_OUTPUT = 60000;
 
@@ -29,7 +33,10 @@ class ApiGet implements OptionalToolInterface
         private readonly RouteExecutor $executor,
         private readonly PiiMasker $piiMasker,
         private readonly SensitiveDataScrubber $scrubber,
-        private readonly Config $config
+        private readonly Config $config,
+        private readonly AdminScope $adminScope,
+        private readonly ApiScope $apiScope,
+        private readonly CatalogScope $catalogScope
     ) {
     }
 
@@ -95,7 +102,17 @@ class ApiGet implements OptionalToolInterface
         if (!$this->piiMasker->canSeePii() && ($field = self::personalFilter((array)($arguments['query'] ?? [])))) {
             return ToolOutcome::fail($this->piiMasker->isHidden() ? \Scandiweb\Mcp\Model\Privacy\CustomerDataGuard::REASON : sprintf('Filtering or sorting by "%s" needs the role permission to see personal data; the values would be masked anyway.', $field));
         }
-        $output = $this->executor->execute($match['route'], $match['path_params'], (array)($arguments['query'] ?? []));
+        $scope = $this->adminScope->current();
+        $query = (array)($arguments['query'] ?? []);
+        $scopeNote = null;
+        if ($scope->isRestricted()) {
+            $query = $this->apiScope->prepareRead($scope, $match, $query);
+            // Without this the values of the default store view would show, which may be another website.
+            $output = $this->catalogScope->run(fn() => $this->executor->execute($match['route'], $match['path_params'], $query), $scope->storeIds()[0] ?? 0);
+            [$output, $scopeNote] = $this->apiScope->filterRead($scope, $match['route'], $output);
+        } else {
+            $output = $this->executor->execute($match['route'], $match['path_params'], $query);
+        }
         if (!$this->piiMasker->canSeePii()) {
             $output = UnknownFields::hide($this->scrubber->scrub($output), !str_starts_with($match['route']['class'], 'Magento\\'));
         }
@@ -112,7 +129,8 @@ class ApiGet implements OptionalToolInterface
             'route' => 'GET ' . $match['route']['url'],
             'pii_redacted' => !$this->piiMasker->canSeePii(),
             'result' => $output,
-        ] + (str_contains($json, UnknownFields::HIDDEN) ? ['hidden_fields' => 'Texts in fields the connector does not know are held back in records about people.'] : []) + ($note ? ['note' => $note] : []));
+        ] + (str_contains($json, UnknownFields::HIDDEN) ? ['hidden_fields' => 'Texts in fields the connector does not know are held back in records about people.'] : []) + ($note ? ['note' => $note] : [])
+            + ($scopeNote ? ['websites' => $scopeNote] : []));
     }
 
     /**

@@ -24,8 +24,11 @@ use Magento\Framework\Phrase;
 use Magento\Framework\Session\SessionStartChecker;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magento\Store\Model\System\Store as SystemStore;
+use Magento\User\Model\User;
 use Magento\User\Model\UserFactory;
 use Laminas\Stdlib\Parameters;
+use Scandiweb\Mcp\Model\Acl\AdminScope;
 
 /**
  * Runs code the way an admin page runs: adminhtml configuration, plugins and theme, and this admin's own role.
@@ -34,6 +37,14 @@ use Laminas\Stdlib\Parameters;
  */
 class AdminContext
 {
+    // By name: only Adobe Commerce has them.
+    private const GWS_ROLE = 'Magento\\AdminGws\\Model\\Role';
+    private const GWS_ASSIGNER = 'Magento\\AdminGws\\Observer\\RolePermissionAssigner';
+
+    public function __construct(private readonly AdminScope $adminScope)
+    {
+    }
+
     /**
      * @param array<string, mixed> $params request parameters the grid sees
      * @param callable(ObjectManagerInterface): mixed $callback must return plain data, not objects
@@ -79,5 +90,24 @@ class AdminContext
         $session = $inner->get(AuthSession::class);
         $session->setUser($user);
         $session->setAcl($inner->get(AclBuilder::class)->getAcl());
+        $scope = $this->adminScope->forAdmin($adminUserId);
+        $inner->get(GridScope::class)->set($scope);
+        if (!$scope->isAll() && class_exists(self::GWS_ROLE)) {
+            $this->limitAdmin($inner, $user);
+        }
+    }
+
+    /** What Magento does before every admin page of such a role: website lists, filters and many collections follow it. */
+    private function limitAdmin(ObjectManagerInterface $inner, User $user): void
+    {
+        $role = $user->getRole();
+        if (!$role->getData('gws_data_isset')) {
+            $inner->get(self::GWS_ASSIGNER)->assignRolePermissions($role);
+        }
+        $inner->get(self::GWS_ROLE)->setAdminRole($role);
+        $inner->get(StoreManagerInterface::class)->setIsSingleStoreModeAllowed(false);
+        $systemStore = $inner->get(SystemStore::class);
+        $systemStore->setIsAdminScopeAllowed(false);
+        $systemStore->reload();
     }
 }
